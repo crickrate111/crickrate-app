@@ -7,12 +7,16 @@
  * (pro matches, offline scoring) still runs in Expo Go; sign-in needs the dev build.
  */
 import type { ConfirmationResult, User } from '@react-native-firebase/auth';
-import Constants, { ExecutionEnvironment } from 'expo-constants';
+import { TurboModuleRegistry } from 'react-native';
 
 export type PhoneConfirmation = ConfirmationResult;
 export type FirebaseUser = User;
 
-export const isExpoGo = Constants.executionEnvironment === ExecutionEnvironment.StoreClient;
+/**
+ * True when the app binary lacks the Firebase native module (Expo Go, or a build made before
+ * Firebase was added). Checks for the module itself rather than guessing from the environment.
+ */
+export const isExpoGo = TurboModuleRegistry.get('NativeRNFBTurboApp') == null;
 export const EXPO_GO_MESSAGE = 'Sign-in needs the CrickRate dev build. It isn’t available in Expo Go.';
 
 type FirebaseAuthModule = typeof import('@react-native-firebase/auth');
