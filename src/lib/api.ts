@@ -5,6 +5,8 @@
  * Override the backend for local development with EXPO_PUBLIC_API_URL in .env.local,
  * e.g. EXPO_PUBLIC_API_URL=http://192.168.1.20:3000 (your PC's LAN IP, not localhost).
  */
+import { getCurrentIdToken } from '@/features/auth/firebase-auth';
+
 export const API_URL = (process.env.EXPO_PUBLIC_API_URL ?? 'https://www.crickrate.com').replace(/\/$/, '');
 
 const TIMEOUT_MS = 15_000;
@@ -19,25 +21,50 @@ export class ApiError extends Error {
   }
 }
 
-export async function apiGet<T>(path: string, signal?: AbortSignal): Promise<T> {
+type RequestOptions = {
+  method?: 'GET' | 'POST' | 'PATCH' | 'DELETE';
+  body?: unknown;
+  /** Send the signed-in user's Firebase ID token. Throws 401 if nobody is signed in. */
+  auth?: boolean;
+  signal?: AbortSignal;
+};
+
+export async function apiRequest<T>(path: string, { method = 'GET', body, auth, signal }: RequestOptions = {}) {
+  const headers: Record<string, string> = { Accept: 'application/json' };
+  if (body !== undefined) headers['Content-Type'] = 'application/json';
+  if (auth) {
+    const token = await getCurrentIdToken();
+    if (!token) throw new ApiError('Please sign in first', 401);
+    headers.Authorization = `Bearer ${token}`;
+  }
+
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), TIMEOUT_MS);
   signal?.addEventListener('abort', () => controller.abort());
 
+  let res: Response;
   try {
-    const res = await fetch(`${API_URL}${path}`, {
-      headers: { Accept: 'application/json' },
+    res = await fetch(`${API_URL}${path}`, {
+      method,
+      headers,
+      body: body === undefined ? undefined : JSON.stringify(body),
       signal: controller.signal,
     });
-    if (!res.ok) throw new ApiError(`Server returned ${res.status}`, res.status);
-    return (await res.json()) as T;
-  } catch (err) {
-    if (err instanceof ApiError) throw err;
+  } catch {
     if (controller.signal.aborted && !signal?.aborted) throw new ApiError('Request timed out');
     throw new ApiError('Could not reach CrickRate. Check your connection.');
   } finally {
     clearTimeout(timer);
   }
+
+  const json = (await res.json().catch(() => null)) as (T & { error?: string }) | null;
+  if (!res.ok) throw new ApiError(json?.error ?? `Server returned ${res.status}`, res.status);
+  if (json === null) throw new ApiError('Unexpected response from server', res.status);
+  return json as T;
+}
+
+export function apiGet<T>(path: string, signal?: AbortSignal) {
+  return apiRequest<T>(path, { signal });
 }
 
 /** Turns a site-relative image path (e.g. "/teams/hd/india.png") into a full URL. */

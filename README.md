@@ -6,7 +6,12 @@ Android-first Expo (React Native) app for CrickRate: free ball-by-ball scoring, 
 - **Backend:** the CrickRate website (Next.js, `C:\Users\aryas\Desktop\crickrate`). API keys stay on the server.
 - **Brand:** colors and fonts mirror the website's `app/globals.css` (see `src/theme/index.ts`).
 
-## Run on your phone (Expo Go)
+## Run on your phone
+
+**Expo Go** runs everything except sign-in (Firebase and Google Sign-In are native modules Expo Go lacks).
+For sign-in, use the dev build: `npx eas-cli build --profile development --platform android`, install the APK, then `npx expo start`.
+
+### Expo Go
 
 Requires Node 22+ (`.nvmrc`). With fnm: `fnm use` in this folder.
 
@@ -27,11 +32,19 @@ The app uses `https://www.crickrate.com` by default. To use the website running 
 EXPO_PUBLIC_API_URL=http://192.168.1.20:3000
 ```
 
+## Scoring
+
+Matches are scored offline and stored in SQLite on the phone (`src/features/scoring/db.ts`).
+The score is always derived by replaying events through `@crickrate/scoring-engine`
+(`packages/scoring-engine`, vendored from the website repo; never edit it here, run
+`npm run sync:engine` after changing it there).
+
 ## Checks
 
 ```bash
 npm run typecheck
 npm run lint
+npm test            # scoring engine tests
 npx expo-doctor
 ```
 

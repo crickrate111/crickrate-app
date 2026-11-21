@@ -1,12 +1,14 @@
 import { SymbolView, type AndroidSymbol, type SFSymbol } from 'expo-symbols';
-import type { ReactNode } from 'react';
+import type { ComponentRef, ReactNode, Ref } from 'react';
 import {
   ActivityIndicator,
   Pressable,
   StyleSheet,
   Text,
+  TextInput,
   View,
   type StyleProp,
+  type TextInputProps,
   type TextProps,
   type ViewStyle,
 } from 'react-native';
@@ -140,6 +142,42 @@ export function LivePill() {
   );
 }
 
+export function TextField({
+  label,
+  error,
+  prefix,
+  style,
+  ...rest
+}: TextInputProps & { label: string; error?: string | null; prefix?: string; ref?: Ref<ComponentRef<typeof TextInput>> }) {
+  const c = useColors();
+  return (
+    <View style={styles.field}>
+      <AppText variant="label" color="textSoft">
+        {label}
+      </AppText>
+      <View
+        style={[
+          styles.inputWrap,
+          { backgroundColor: c.surface, borderColor: error ? c.live : c.border },
+        ]}>
+        {prefix ? <Text style={[styles.input, styles.prefix, { color: c.muted }]}>{prefix}</Text> : null}
+        <TextInput
+          placeholderTextColor={c.muted2}
+          selectionColor={c.primary}
+          cursorColor={c.primary}
+          style={[styles.input, styles.inputFlex, { color: c.text }, style]}
+          {...rest}
+        />
+      </View>
+      {error ? (
+        <AppText variant="caption" color="live">
+          {error}
+        </AppText>
+      ) : null}
+    </View>
+  );
+}
+
 // ---------- States ----------
 
 export function EmptyState({
@@ -211,6 +249,18 @@ const styles = StyleSheet.create({
   },
   dot: { width: 6, height: 6, borderRadius: 3 },
   pillText: { fontFamily: fonts.black, fontSize: 10, letterSpacing: 0.8 },
+  field: { gap: space.xs },
+  inputWrap: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    borderWidth: 1,
+    borderRadius: radius.md,
+    paddingHorizontal: space.md,
+    minHeight: 52,
+  },
+  input: { fontFamily: fonts.semibold, fontSize: 17 },
+  inputFlex: { flex: 1, paddingVertical: space.md },
+  prefix: { marginRight: space.sm },
   empty: { alignItems: 'center', gap: space.sm, paddingVertical: space.xxl, paddingHorizontal: space.xl },
   emptyIcon: {
     width: 64,

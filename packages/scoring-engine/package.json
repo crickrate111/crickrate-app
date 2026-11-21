@@ -1,0 +1,19 @@
+{
+  "name": "@crickrate/scoring-engine",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Event-sourced cricket scoring engine shared by the CrickRate app and server",
+  "type": "module",
+  "main": "src/index.js",
+  "types": "src/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./src/index.d.ts",
+      "default": "./src/index.js"
+    }
+  },
+  "files": ["src"],
+  "scripts": {
+    "test": "node --test test/"
+  }
+}

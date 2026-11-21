@@ -10,12 +10,15 @@ import { QueryClientProvider } from '@tanstack/react-query';
 import { useFonts } from 'expo-font';
 import { DarkTheme, DefaultTheme, Stack, ThemeProvider } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
+import { SQLiteProvider } from 'expo-sqlite';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect } from 'react';
 import { useColorScheme } from 'react-native';
 
+import { AuthProvider } from '@/features/auth/auth-provider';
+import { DATABASE_NAME, migrate } from '@/features/scoring/db';
 import { queryClient } from '@/lib/query-client';
-import { palette } from '@/theme';
+import { brandBar, fonts, palette } from '@/theme';
 
 SplashScreen.preventAutoHideAsync();
 
@@ -46,13 +49,28 @@ export default function RootLayout() {
 
   return (
     <QueryClientProvider client={queryClient}>
-      <ThemeProvider value={navTheme}>
-        {/* The brand header is always dark, so status bar icons are always light. */}
-        <StatusBar style="light" />
-        <Stack screenOptions={{ headerShown: false }}>
-          <Stack.Screen name="(tabs)" />
-        </Stack>
-      </ThemeProvider>
+      <SQLiteProvider databaseName={DATABASE_NAME} onInit={migrate}>
+      <AuthProvider>
+        <ThemeProvider value={navTheme}>
+          {/* Headers are always the dark brand bar, so status bar icons are always light. */}
+          <StatusBar style="light" />
+          <Stack
+            screenOptions={{
+              headerStyle: { backgroundColor: brandBar },
+              headerTintColor: '#ffffff',
+              headerTitleStyle: { fontFamily: fonts.heading },
+              headerShadowVisible: false,
+            }}>
+            <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
+            <Stack.Screen name="sign-in" options={{ title: 'Sign in' }} />
+            <Stack.Screen name="complete-profile" options={{ title: 'Your profile' }} />
+            <Stack.Screen name="match/new" options={{ title: 'New match' }} />
+            <Stack.Screen name="match/[id]/index" options={{ title: 'Match' }} />
+            <Stack.Screen name="match/[id]/scorecard" options={{ title: 'Scorecard' }} />
+          </Stack>
+        </ThemeProvider>
+      </AuthProvider>
+      </SQLiteProvider>
     </QueryClientProvider>
   );
 }
