@@ -1,0 +1,39 @@
+{
+  "project_info": {
+    "project_number": "976631393621",
+    "project_id": "crickrate-be069",
+    "storage_bucket": "crickrate-be069.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:976631393621:android:32f74be46deda3e1b953dc",
+        "android_client_info": {
+          "package_name": "com.crickrate.app"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "976631393621-am41urrrqdg5ie743ag7vkq73tifbf76.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyDwTK-3vWjtymIqmhxpfi_l5HGTEcE6UJE"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "976631393621-am41urrrqdg5ie743ag7vkq73tifbf76.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
