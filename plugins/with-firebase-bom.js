@@ -9,7 +9,8 @@ const MARKER = '// @crickrate firebase-bom';
 module.exports = function withFirebaseBom(config, { bom = '34.19.0' } = {}) {
   return withProjectBuildGradle(config, (cfg) => {
     if (!cfg.modResults.contents.includes(MARKER)) {
-      cfg.modResults.contents += `\n${MARKER}\next {\n  firebase = [bom: "${bom}"]\n}\n`;
+      // RNFB's documented override: project.ext['react-native'].versions.firebase.bom
+      cfg.modResults.contents += `\n${MARKER}\nproject.ext {\n  set('react-native', [versions: [firebase: [bom: "${bom}"]]])\n}\n`;
     }
     return cfg;
   });
