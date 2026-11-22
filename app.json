@@ -38,7 +38,8 @@
       "@react-native-firebase/app",
       "@react-native-firebase/auth",
       "@react-native-google-signin/google-signin",
-      "expo-sqlite"
+      "expo-sqlite",
+      "./plugins/with-firebase-bom"
     ],
     "experiments": {
       "typedRoutes": true,
