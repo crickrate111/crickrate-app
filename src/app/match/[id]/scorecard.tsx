@@ -1,7 +1,7 @@
 import { economy, formatOvers, strikeRate, type BatterCard, type Innings } from '@crickrate/scoring-engine';
-import { useLocalSearchParams } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
-import { ActivityIndicator, ScrollView, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 
 import { AppText, Card, Chip, EmptyState } from '@/components/ui';
 import { useMatch, type MatchController } from '@/features/scoring/use-match';
@@ -27,9 +27,11 @@ export default function ScorecardScreen() {
   return (
     <ScrollView style={{ backgroundColor: c.background }} contentContainerStyle={styles.content}>
       {ctl.match?.ground ? (
-        <AppText variant="caption" color="muted">
-          {[ctl.match.ground.name, ctl.match.ground.city].filter(Boolean).join(', ')}
-        </AppText>
+        <Pressable onPress={() => router.push({ pathname: '/grounds/[id]', params: { id: ctl.match!.ground!.id } })} hitSlop={6}>
+          <AppText variant="caption" color="primary">
+            {[ctl.match.ground.name, ctl.match.ground.city].filter(Boolean).join(', ')} · ground records →
+          </AppText>
+        </Pressable>
       ) : null}
       {state.result ? (
         <AppText variant="heading" color="primary">
@@ -53,7 +55,7 @@ export default function ScorecardScreen() {
         {inn.battingOrder.map((pid) => {
           const b = inn.batters[pid];
           return (
-            <View key={pid} style={styles.batter}>
+            <Pressable key={pid} style={styles.batter} onPress={() => openPlayer(pid)}>
               <Row
                 cells={[
                   ctl.nameOf(pid) + (isAtCrease(inn, pid) && b.status === 'not_out' ? ' *' : ''),
@@ -68,7 +70,7 @@ export default function ScorecardScreen() {
               <AppText variant="caption" color="muted">
                 {dismissalText(b, ctl)}
               </AppText>
-            </View>
+            </Pressable>
           );
         })}
         <View style={[styles.divider, { backgroundColor: c.border }]} />
@@ -103,7 +105,7 @@ export default function ScorecardScreen() {
           const b = inn.bowlers[pid];
           const extras = [b.wides ? `${b.wides}wd` : '', b.noBalls ? `${b.noBalls}nb` : ''].filter(Boolean).join(' ');
           return (
-            <View key={pid} style={styles.batter}>
+            <Pressable key={pid} style={styles.batter} onPress={() => openPlayer(pid)}>
               <Row
                 bold
                 cells={[
@@ -120,7 +122,7 @@ export default function ScorecardScreen() {
                   {extras}
                 </AppText>
               ) : null}
-            </View>
+            </Pressable>
           );
         })}
       </Card>
@@ -128,6 +130,10 @@ export default function ScorecardScreen() {
       <WagonWheelCard key={index} ctl={ctl} innings={index} />
     </ScrollView>
   );
+}
+
+function openPlayer(id: string) {
+  router.push({ pathname: '/players/[id]', params: { id } });
 }
 
 function isAtCrease(inn: Innings, id: string) {

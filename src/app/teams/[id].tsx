@@ -137,7 +137,7 @@ export default function TeamScreen() {
         ) : (
           <Card style={styles.players}>
             {players.map((p, i) => (
-              <Pressable key={p.id} onPress={() => setEditing(p)}>
+              <Pressable key={p.id} onPress={() => router.push({ pathname: '/players/[id]', params: { id: p.id } })}>
                 {({ pressed }) => (
                   <View style={[styles.player, i > 0 && { borderTopWidth: StyleSheet.hairlineWidth, borderColor: c.border }, pressed && { opacity: 0.6 }]}>
                     <View style={styles.flex}>
@@ -146,9 +146,11 @@ export default function TeamScreen() {
                         {[p.phone ? formatPhone(p.phone) : 'No number', roleText(p)].filter(Boolean).join(' · ')}
                       </AppText>
                     </View>
-                    <AppText variant="caption" color="primary">
-                      Edit
-                    </AppText>
+                    <Pressable onPress={() => setEditing(p)} hitSlop={10}>
+                      <AppText variant="caption" color="primary">
+                        Edit
+                      </AppText>
+                    </Pressable>
                   </View>
                 )}
               </Pressable>

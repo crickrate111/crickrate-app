@@ -171,3 +171,7 @@ export async function updatePlayer(
 export async function removePlayerFromTeam(db: SQLiteDatabase, teamId: string, playerId: string) {
   await db.runAsync('DELETE FROM team_players WHERE team_id = ? AND player_id = ?', teamId, playerId);
 }
+
+export async function getPlayer(db: SQLiteDatabase, playerId: string): Promise<SavedPlayer | null> {
+  return db.getFirstAsync<PlayerRow>('SELECT id, name, phone, bats, bowls FROM players WHERE id = ?', playerId);
+}

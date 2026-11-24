@@ -306,3 +306,18 @@ export async function deleteMatch(db: SQLiteDatabase, matchId: string) {
   // match_events rows go with it (ON DELETE CASCADE).
   await db.runAsync('DELETE FROM matches WHERE id = ?', matchId);
 }
+
+/** Every match on this phone with its events (for stats). */
+export async function loadAllMatches(db: SQLiteDatabase): Promise<{ match: LocalMatch; events: StoredEvent[] }[]> {
+  const rows = await db.getAllAsync<MatchJoinRow>(`${MATCH_SELECT} ORDER BY m.created_at`);
+  const eventRows = await db.getAllAsync<EventRow & { match_id: string }>(
+    'SELECT match_id, id, seq, event FROM match_events ORDER BY match_id, seq',
+  );
+  const byMatch = new Map<string, StoredEvent[]>();
+  for (const e of eventRows) {
+    const list = byMatch.get(e.match_id) ?? [];
+    list.push({ ...(JSON.parse(e.event) as ScoringEvent), id: e.id, seq: e.seq });
+    byMatch.set(e.match_id, list);
+  }
+  return rows.map((r) => ({ match: toMatch(r), events: byMatch.get(r.id) ?? [] }));
+}

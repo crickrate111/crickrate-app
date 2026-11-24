@@ -69,6 +69,8 @@ export default function RootLayout() {
             <Stack.Screen name="match/[id]/scorecard" options={{ title: 'Scorecard' }} />
             <Stack.Screen name="teams/index" options={{ title: 'My teams' }} />
             <Stack.Screen name="teams/[id]" options={{ title: 'Team' }} />
+            <Stack.Screen name="players/[id]" options={{ title: 'Player' }} />
+            <Stack.Screen name="grounds/[id]" options={{ title: 'Ground' }} />
           </Stack>
         </ThemeProvider>
       </AuthProvider>
