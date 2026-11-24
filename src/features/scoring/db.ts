@@ -67,7 +67,7 @@ type MatchJoinRow = MatchRow & {
 type EventRow = { id: string; seq: number; event: string };
 
 export const DATABASE_NAME = 'crickrate.db';
-const SCHEMA_VERSION = 3;
+const SCHEMA_VERSION = 4;
 
 /** Runs on app start (SQLiteProvider onInit). Bump SCHEMA_VERSION and add a step for each change. */
 export async function migrate(db: SQLiteDatabase) {
@@ -142,6 +142,42 @@ export async function migrate(db: SQLiteDatabase) {
         PRIMARY KEY (team_id, player_id)
       );
       CREATE INDEX IF NOT EXISTS team_players_player ON team_players(player_id);
+    `);
+  }
+  if (version < 4) {
+    // Tournaments: teams, and fixtures that point at the match once it's scored.
+    // Knockout fixtures can hold a source ("rank:1", "winner:<fixtureId>") until teams are known.
+    await db.execAsync(`
+      CREATE TABLE IF NOT EXISTS tournaments (
+        id TEXT PRIMARY KEY NOT NULL,
+        name TEXT NOT NULL,
+        format TEXT NOT NULL,
+        overs INTEGER NOT NULL,
+        rules TEXT NOT NULL,
+        ground_id TEXT REFERENCES grounds(id) ON DELETE SET NULL,
+        created_at INTEGER NOT NULL,
+        updated_at INTEGER NOT NULL
+      );
+      CREATE TABLE IF NOT EXISTS tournament_teams (
+        tournament_id TEXT NOT NULL REFERENCES tournaments(id) ON DELETE CASCADE,
+        team_id TEXT NOT NULL,
+        seed INTEGER NOT NULL,
+        PRIMARY KEY (tournament_id, team_id)
+      );
+      CREATE TABLE IF NOT EXISTS fixtures (
+        id TEXT PRIMARY KEY NOT NULL,
+        tournament_id TEXT NOT NULL REFERENCES tournaments(id) ON DELETE CASCADE,
+        stage TEXT NOT NULL,
+        round INTEGER NOT NULL,
+        position INTEGER NOT NULL,
+        label TEXT,
+        team_a TEXT,
+        team_b TEXT,
+        source_a TEXT,
+        source_b TEXT,
+        match_id TEXT REFERENCES matches(id) ON DELETE SET NULL
+      );
+      CREATE INDEX IF NOT EXISTS fixtures_tournament ON fixtures(tournament_id);
     `);
   }
   await db.execAsync(`PRAGMA user_version = ${SCHEMA_VERSION}`);

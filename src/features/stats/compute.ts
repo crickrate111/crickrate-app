@@ -8,7 +8,7 @@ import type { Ground, LocalMatch } from '../scoring/db';
 import { collectShots, type ShotRecord } from '../scoring/shots';
 
 export type MatchData = { match: LocalMatch; events: StoredEvent[] };
-export type StatsFilter = { groundId?: string | null; year?: number | null };
+export type StatsFilter = { groundId?: string | null; year?: number | null; matchIds?: Set<string> | null };
 
 export type Batting = {
   innings: number;
@@ -70,6 +70,7 @@ export function replayAll(data: MatchData[]): (Played & { events: StoredEvent[] 
 export function matchesFilter(m: LocalMatch, f: StatsFilter) {
   if (f.groundId && m.ground?.id !== f.groundId) return false;
   if (f.year && new Date(m.createdAt).getFullYear() !== f.year) return false;
+  if (f.matchIds && !f.matchIds.has(m.id)) return false;
   return true;
 }
 

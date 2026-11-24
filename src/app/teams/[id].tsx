@@ -17,6 +17,7 @@ import {
   type Team,
 } from '@/features/teams/db';
 import { PlayerSheet, type PlayerDraft } from '@/features/teams/player-sheet';
+import { tournamentsOfTeam } from '@/features/tournaments/db';
 import { formatPhone } from '@/lib/phone';
 import { space, useColors } from '@/theme';
 
@@ -99,7 +100,12 @@ export default function TeamScreen() {
     ]);
   }
 
-  function confirmDelete() {
+  async function confirmDelete() {
+    const inTournaments = await tournamentsOfTeam(db, team.id);
+    if (inTournaments.length) {
+      Alert.alert('Can’t delete this team', `It’s in ${inTournaments.join(', ')}. Delete the tournament first.`);
+      return;
+    }
     Alert.alert(`Delete ${team.name}?`, 'The team is removed. Its players and past matches stay.', [
       { text: 'Cancel', style: 'cancel' },
       {

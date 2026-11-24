@@ -175,3 +175,13 @@ export async function removePlayerFromTeam(db: SQLiteDatabase, teamId: string, p
 export async function getPlayer(db: SQLiteDatabase, playerId: string): Promise<SavedPlayer | null> {
   return db.getFirstAsync<PlayerRow>('SELECT id, name, phone, bats, bowls FROM players WHERE id = ?', playerId);
 }
+
+/** id -> name for the given teams. */
+export async function teamNames(db: SQLiteDatabase, ids: string[]): Promise<Map<string, string>> {
+  if (!ids.length) return new Map();
+  const rows = await db.getAllAsync<{ id: string; name: string }>(
+    `SELECT id, name FROM teams WHERE id IN (${ids.map(() => '?').join(',')})`,
+    ...ids,
+  );
+  return new Map(rows.map((r) => [r.id, r.name]));
+}

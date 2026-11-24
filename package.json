@@ -53,7 +53,7 @@
     "web": "expo start --web",
     "lint": "expo lint",
     "typecheck": "tsc --noEmit",
-    "test": "node --test packages/scoring-engine/test/engine.test.mjs && node --experimental-strip-types --no-warnings --import ./tests/ts-resolve.mjs --test tests/shots.test.mts tests/phone.test.mts tests/stats.test.mts",
+    "test": "node --test packages/scoring-engine/test/engine.test.mjs && node --experimental-strip-types --no-warnings --import ./tests/ts-resolve.mjs --test tests/shots.test.mts tests/phone.test.mts tests/stats.test.mts tests/tournament.test.mts",
     "sync:engine": "node scripts/sync-scoring-engine.mjs"
   },
   "private": true,

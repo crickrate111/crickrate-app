@@ -1,16 +1,18 @@
 import type { MatchConfigInput } from '@crickrate/scoring-engine';
-import { router } from 'expo-router';
+import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
-import { useEffect, useState, type ReactNode } from 'react';
-import { KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Switch, View } from 'react-native';
+import { useEffect, useState } from 'react';
+import { KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { Section, Stepper, Toggle } from '@/components/form';
 import { AppText, Button, Card, Chip } from '@/components/ui';
 import { GroundField } from '@/features/grounds/ground-picker';
-import { createMatch, type Ground, type Player } from '@/features/scoring/db';
+import { createMatch, listGrounds, type Ground, type Player } from '@/features/scoring/db';
 import { createTeam, findTeamByName, getTeam, listTeams, touchTeam, type Team } from '@/features/teams/db';
 import { TeamInput } from '@/features/teams/team-input';
-import { fonts, radius, space, useColors } from '@/theme';
+import { getFixture, getTournament, linkFixtureMatch } from '@/features/tournaments/db';
+import { space, useColors } from '@/theme';
 
 const OVER_PRESETS = [5, 6, 8, 10, 12, 15, 20];
 
@@ -18,6 +20,9 @@ export default function NewMatchScreen() {
   const c = useColors();
   const db = useSQLiteContext();
   const insets = useSafeAreaInsets();
+  // Set when scoring a tournament fixture: teams, overs and ground come from the tournament.
+  const params = useLocalSearchParams<{ fixtureId?: string; teamA?: string; teamB?: string }>();
+  const [fixture, setFixture] = useState<{ id: string; label: string; tournament: string } | null>(null);
 
   const [teamA, setTeamA] = useState('');
   const [teamB, setTeamB] = useState('');
@@ -44,6 +49,30 @@ export default function NewMatchScreen() {
   useEffect(() => {
     listTeams(db).then(setTeams).catch(() => {});
   }, [db]);
+
+  const { fixtureId, teamA: fixtureA, teamB: fixtureB } = params;
+  useEffect(() => {
+    if (!fixtureId || !fixtureA || !fixtureB) return;
+    (async () => {
+      const f = await getFixture(db, fixtureId);
+      const t = f ? await getTournament(db, f.tournamentId) : null;
+      const [a, b] = await Promise.all([getTeam(db, fixtureA), getTeam(db, fixtureB)]);
+      if (!f || !t || !a || !b) throw new Error('This fixture is no longer available.');
+      const grounds = t.tournament.groundId ? await listGrounds(db) : [];
+      return { f, t, a, b, ground: grounds.find((g) => g.id === t.tournament.groundId) ?? null };
+    })()
+      .then(({ f, t, a, b, ground: g }) => {
+        setFixture({ id: f.id, label: f.label, tournament: t.tournament.name });
+        setTeamA(a.team.name);
+        setTeamB(b.team.name);
+        setSavedA(a.team);
+        setSavedB(b.team);
+        setOvers(t.tournament.overs);
+        setPlayersPerSide(t.tournament.rules.playersPerSide);
+        if (g) setGround(g);
+      })
+      .catch((e) => setError(e instanceof Error ? e.message : String(e)));
+  }, [db, fixtureId, fixtureA, fixtureB]);
 
   const names = [teamA.trim() || 'Team A', teamB.trim() || 'Team B'];
 
@@ -108,6 +137,7 @@ export default function NewMatchScreen() {
         groundId: ground?.id ?? null,
         settings: { trackShots },
       });
+      if (fixture) await linkFixtureMatch(db, fixture.id, id, ids[0], ids[1]);
       router.replace({ pathname: '/match/[id]', params: { id } });
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
@@ -118,14 +148,28 @@ export default function NewMatchScreen() {
   return (
     <KeyboardAvoidingView style={[styles.flex, { backgroundColor: c.background }]} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
       <ScrollView contentContainerStyle={[styles.content, { paddingBottom: insets.bottom + space.xxl }]} keyboardShouldPersistTaps="handled">
-        <Section title="Teams">
-          <TeamInput label="Team 1" value={teamA} onChange={setTeamA} selectedId={savedA?.id ?? null} onSelect={setSavedA} teams={teams} excludeId={savedB?.id ?? null} />
-          <TeamInput label="Team 2" value={teamB} onChange={setTeamB} selectedId={savedB?.id ?? null} onSelect={setSavedB} teams={teams} excludeId={savedA?.id ?? null} />
-          <Pressable onPress={() => router.push('/teams')} hitSlop={6}>
-            <AppText variant="caption" color="primary">
-              Manage teams and players
-            </AppText>
-          </Pressable>
+        {fixture ? <Stack.Screen options={{ title: fixture.label }} /> : null}
+        <Section title={fixture ? fixture.tournament : 'Teams'}>
+          {fixture ? (
+            <Card>
+              <AppText variant="heading">
+                {teamA} vs {teamB}
+              </AppText>
+              <AppText variant="caption" color="muted">
+                {fixture.label} · {overs} overs · {playersPerSide} a side
+              </AppText>
+            </Card>
+          ) : (
+            <>
+              <TeamInput label="Team 1" value={teamA} onChange={setTeamA} selectedId={savedA?.id ?? null} onSelect={setSavedA} teams={teams} excludeId={savedB?.id ?? null} />
+              <TeamInput label="Team 2" value={teamB} onChange={setTeamB} selectedId={savedB?.id ?? null} onSelect={setSavedB} teams={teams} excludeId={savedA?.id ?? null} />
+              <Pressable onPress={() => router.push('/teams')} hitSlop={6}>
+                <AppText variant="caption" color="primary">
+                  Manage teams and players
+                </AppText>
+              </Pressable>
+            </>
+          )}
         </Section>
 
         <Section title="Ground (optional)">
@@ -212,81 +256,9 @@ export default function NewMatchScreen() {
   );
 }
 
-function Section({ title, children }: { title: string; children: ReactNode }) {
-  return (
-    <View style={styles.section}>
-      <AppText variant="eyebrow" color="primary">
-        {title}
-      </AppText>
-      {children}
-    </View>
-  );
-}
-
-function Stepper({
-  label,
-  value,
-  min,
-  max,
-  onChange,
-}: {
-  label: string;
-  value: number;
-  min: number;
-  max: number;
-  onChange: (n: number) => void;
-}) {
-  const c = useColors();
-  const btn = (delta: number, text: string) => {
-    const next = value + delta;
-    const disabled = next < min || next > max;
-    return (
-      <Pressable
-        onPress={() => onChange(next)}
-        disabled={disabled}
-        hitSlop={6}
-        style={[styles.stepBtn, { backgroundColor: c.surface2, borderColor: c.border, opacity: disabled ? 0.4 : 1 }]}>
-        <AppText style={styles.stepText}>{text}</AppText>
-      </Pressable>
-    );
-  };
-  return (
-    <View style={styles.stepper}>
-      <AppText color="textSoft" style={styles.flex}>
-        {label}
-      </AppText>
-      {btn(-1, '−')}
-      <AppText style={styles.stepValue}>{value}</AppText>
-      {btn(1, '+')}
-    </View>
-  );
-}
-
-function Toggle({ label, hint, value, onChange }: { label: string; hint?: string; value: boolean; onChange: (v: boolean) => void }) {
-  const c = useColors();
-  return (
-    <View style={styles.stepper}>
-      <View style={styles.flex}>
-        <AppText color="textSoft">{label}</AppText>
-        {hint ? (
-          <AppText variant="caption" color="muted">
-            {hint}
-          </AppText>
-        ) : null}
-      </View>
-      <Switch value={value} onValueChange={onChange} trackColor={{ true: c.primary, false: c.surface3 }} thumbColor="#ffffff" />
-    </View>
-  );
-}
-
 const styles = StyleSheet.create({
   flex: { flex: 1 },
   content: { padding: space.lg, gap: space.xl },
-  section: { gap: space.md },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm },
   rules: { gap: space.lg },
-  stepper: { flexDirection: 'row', alignItems: 'center', gap: space.md },
-  stepBtn: { width: 40, height: 40, borderRadius: radius.md, borderWidth: 1, alignItems: 'center', justifyContent: 'center' },
-  stepText: { fontFamily: fonts.bold, fontSize: 20 },
-  stepValue: { fontFamily: fonts.black, fontSize: 18, minWidth: 28, textAlign: 'center' },
 });

@@ -42,7 +42,14 @@ export default function ScoreScreen() {
         ListHeaderComponent={
           <View style={styles.header}>
             <Button title="+ New match" onPress={() => router.push('/match/new')} />
-            <Button title="My teams" variant="secondary" onPress={() => router.push('/teams')} />
+            <View style={styles.row}>
+              <View style={styles.flex}>
+                <Button title="Tournaments" variant="secondary" onPress={() => router.push('/tournaments')} />
+              </View>
+              <View style={styles.flex}>
+                <Button title="My teams" variant="secondary" onPress={() => router.push('/teams')} />
+              </View>
+            </View>
             {matches && matches.length > 0 ? (
               <AppText variant="caption" color="muted">
                 Saved on this phone · long-press a match to delete it
@@ -98,6 +105,7 @@ const styles = StyleSheet.create({
   flex: { flex: 1 },
   list: { padding: space.lg, paddingBottom: space.xxl },
   header: { gap: space.sm, marginBottom: space.lg },
+  row: { flexDirection: 'row', gap: space.sm },
   card: { gap: space.xs },
   cardTop: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
 });
