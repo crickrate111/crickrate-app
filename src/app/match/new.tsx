@@ -1,13 +1,15 @@
 import type { MatchConfigInput } from '@crickrate/scoring-engine';
 import { router } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
-import { useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Switch, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { AppText, Button, Card, Chip, TextField } from '@/components/ui';
+import { AppText, Button, Card, Chip } from '@/components/ui';
 import { GroundField } from '@/features/grounds/ground-picker';
-import { createMatch, newId, type Ground } from '@/features/scoring/db';
+import { createMatch, type Ground, type Player } from '@/features/scoring/db';
+import { createTeam, findTeamByName, getTeam, listTeams, touchTeam, type Team } from '@/features/teams/db';
+import { TeamInput } from '@/features/teams/team-input';
 import { fonts, radius, space, useColors } from '@/theme';
 
 const OVER_PRESETS = [5, 6, 8, 10, 12, 15, 20];
@@ -19,6 +21,9 @@ export default function NewMatchScreen() {
 
   const [teamA, setTeamA] = useState('');
   const [teamB, setTeamB] = useState('');
+  const [savedA, setSavedA] = useState<Team | null>(null);
+  const [savedB, setSavedB] = useState<Team | null>(null);
+  const [teams, setTeams] = useState<Team[]>([]);
   const [overs, setOvers] = useState(10);
   const [playersPerSide, setPlayersPerSide] = useState(11);
   const [tossWinner, setTossWinner] = useState<0 | 1 | null>(null);
@@ -36,7 +41,19 @@ export default function NewMatchScreen() {
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
+  useEffect(() => {
+    listTeams(db).then(setTeams).catch(() => {});
+  }, [db]);
+
   const names = [teamA.trim() || 'Team A', teamB.trim() || 'Team B'];
+
+  /** The saved team for a side: the one picked, one with the same name, or a new one. */
+  async function resolveTeam(name: string, picked: Team | null) {
+    const team = picked ?? (await findTeamByName(db, name)) ?? (await createTeam(db, name));
+    await touchTeam(db, team.id);
+    const full = await getTeam(db, team.id);
+    return { id: team.id, name: full?.team.name ?? team.name, roster: full?.players ?? [] };
+  }
   // Common default: overs split evenly over 5 bowlers (e.g. 20 overs -> 4 each).
   const suggestedLimit = Math.max(1, Math.ceil(overs / 5));
 
@@ -47,13 +64,31 @@ export default function NewMatchScreen() {
     setError(null);
     setSaving(true);
 
-    const ids = [newId(), newId()];
+    let sides: Awaited<ReturnType<typeof resolveTeam>>[];
+    try {
+      sides = [await resolveTeam(teamA, savedA), await resolveTeam(teamB, savedB)];
+    } catch (e) {
+      setSaving(false);
+      return setError(e instanceof Error ? e.message : String(e));
+    }
+    if (sides[0].id === sides[1].id) {
+      setSaving(false);
+      return setError('Pick two different teams.');
+    }
+    const ids = sides.map((t) => t.id);
+    // Saved players are ready in the pickers. Someone saved in both teams plays for the first.
+    const seen = new Set<string>();
+    const players: Player[] = sides.flatMap((t) =>
+      t.roster
+        .filter((p) => !seen.has(p.id) && seen.add(p.id))
+        .map((p) => ({ id: p.id, name: p.name, teamId: t.id, ...(p.bats ? { bats: p.bats } : {}) })),
+    );
     const winner = ids[tossWinner];
     const loser = ids[1 - tossWinner];
     const config: MatchConfigInput = {
       teams: [
-        { id: ids[0], name: teamA.trim() },
-        { id: ids[1], name: teamB.trim() },
+        { id: ids[0], name: sides[0].name },
+        { id: ids[1], name: sides[1].name },
       ],
       battingFirst: decision === 'bat' ? winner : loser,
       oversPerInnings: overs,
@@ -69,6 +104,7 @@ export default function NewMatchScreen() {
       const id = await createMatch(db, {
         config,
         toss: { winnerTeamId: winner, decision },
+        players,
         groundId: ground?.id ?? null,
         settings: { trackShots },
       });
@@ -83,8 +119,13 @@ export default function NewMatchScreen() {
     <KeyboardAvoidingView style={[styles.flex, { backgroundColor: c.background }]} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
       <ScrollView contentContainerStyle={[styles.content, { paddingBottom: insets.bottom + space.xxl }]} keyboardShouldPersistTaps="handled">
         <Section title="Teams">
-          <TextField label="Team 1" value={teamA} onChangeText={setTeamA} placeholder="e.g. Sunday Strikers" autoCapitalize="words" maxLength={30} />
-          <TextField label="Team 2" value={teamB} onChangeText={setTeamB} placeholder="e.g. Office XI" autoCapitalize="words" maxLength={30} />
+          <TeamInput label="Team 1" value={teamA} onChange={setTeamA} selectedId={savedA?.id ?? null} onSelect={setSavedA} teams={teams} excludeId={savedB?.id ?? null} />
+          <TeamInput label="Team 2" value={teamB} onChange={setTeamB} selectedId={savedB?.id ?? null} onSelect={setSavedB} teams={teams} excludeId={savedA?.id ?? null} />
+          <Pressable onPress={() => router.push('/teams')} hitSlop={6}>
+            <AppText variant="caption" color="primary">
+              Manage teams and players
+            </AppText>
+          </Pressable>
         </Section>
 
         <Section title="Ground (optional)">

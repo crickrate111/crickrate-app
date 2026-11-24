@@ -67,7 +67,7 @@ type MatchJoinRow = MatchRow & {
 type EventRow = { id: string; seq: number; event: string };
 
 export const DATABASE_NAME = 'crickrate.db';
-const SCHEMA_VERSION = 2;
+const SCHEMA_VERSION = 3;
 
 /** Runs on app start (SQLiteProvider onInit). Bump SCHEMA_VERSION and add a step for each change. */
 export async function migrate(db: SQLiteDatabase) {
@@ -113,6 +113,35 @@ export async function migrate(db: SQLiteDatabase) {
       );
       ALTER TABLE matches ADD COLUMN ground_id TEXT REFERENCES grounds(id) ON DELETE SET NULL;
       ALTER TABLE matches ADD COLUMN settings TEXT;
+    `);
+  }
+  if (version < 3) {
+    // Saved teams and players. A player is one person across teams (unique by phone);
+    // match player ids are these ids, so stats can be added up across matches.
+    await db.execAsync(`
+      CREATE TABLE IF NOT EXISTS teams (
+        id TEXT PRIMARY KEY NOT NULL,
+        name TEXT NOT NULL,
+        created_at INTEGER NOT NULL,
+        updated_at INTEGER NOT NULL,
+        last_used_at INTEGER NOT NULL
+      );
+      CREATE TABLE IF NOT EXISTS players (
+        id TEXT PRIMARY KEY NOT NULL,
+        name TEXT NOT NULL,
+        phone TEXT UNIQUE,
+        bats TEXT,
+        bowls TEXT,
+        created_at INTEGER NOT NULL,
+        updated_at INTEGER NOT NULL
+      );
+      CREATE TABLE IF NOT EXISTS team_players (
+        team_id TEXT NOT NULL REFERENCES teams(id) ON DELETE CASCADE,
+        player_id TEXT NOT NULL REFERENCES players(id) ON DELETE CASCADE,
+        added_at INTEGER NOT NULL,
+        PRIMARY KEY (team_id, player_id)
+      );
+      CREATE INDEX IF NOT EXISTS team_players_player ON team_players(player_id);
     `);
   }
   await db.execAsync(`PRAGMA user_version = ${SCHEMA_VERSION}`);

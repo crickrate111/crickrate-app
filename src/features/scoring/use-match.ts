@@ -11,6 +11,8 @@ import {
 import { useSQLiteContext } from 'expo-sqlite';
 import { useCallback, useEffect, useRef, useState } from 'react';
 
+import { addPlayerToTeam, updatePlayer } from '@/features/teams/db';
+
 import {
   appendEvent,
   deleteLastEvent,
@@ -114,13 +116,14 @@ export function useMatch(matchId: string) {
     [db, matchId, commit, enqueue],
   );
 
-  /** Adds a player to a team's roster and returns their id. */
+  /** Adds a player to the match (and to the saved team, for next time) and returns their id. */
   const addPlayer = useCallback(
     (teamId: TeamId, name: string) =>
       enqueue(async (): Promise<string> => {
         const cur = ref.current;
         if (!cur) throw new Error('Match is still loading.');
-        const player: Player = { id: newId(), name: name.trim().replace(/\s+/g, ' '), teamId };
+        const { player: saved } = await addPlayerToTeam(db, teamId, { name, id: newId() });
+        const player: Player = { id: saved.id, name: saved.name, teamId };
         const players = [...cur.match.players, player];
         await savePlayers(db, matchId, players);
         commit({ ...cur, match: { ...cur.match, players } });
@@ -137,6 +140,7 @@ export function useMatch(matchId: string) {
         if (!cur) return;
         const players = cur.match.players.map((p) => (p.id === playerId ? { ...p, bats } : p));
         await savePlayers(db, matchId, players);
+        await updatePlayer(db, playerId, { bats });
         commit({ ...cur, match: { ...cur.match, players } });
       }),
     [db, matchId, commit, enqueue],

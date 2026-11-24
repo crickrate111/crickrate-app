@@ -62,19 +62,7 @@ function configureGoogle() {
   googleConfigured = true;
 }
 
-/**
- * Normalizes what the user typed to E.164. Defaults to India (+91) for 10-digit numbers;
- * numbers typed with a leading "+" are used as-is.
- */
-export function toE164(input: string): string | null {
-  const trimmed = input.trim();
-  if (trimmed.startsWith('+')) {
-    const digits = trimmed.slice(1).replace(/\D/g, '');
-    return digits.length >= 8 && digits.length <= 15 ? `+${digits}` : null;
-  }
-  const digits = trimmed.replace(/\D/g, '').replace(/^0/, '');
-  return /^[6-9]\d{9}$/.test(digits) ? `+91${digits}` : null;
-}
+export { toE164 } from '@/lib/phone';
 
 export function sendOtp(phoneE164: string): Promise<PhoneConfirmation> {
   const { getAuth, signInWithPhoneNumber } = firebase();

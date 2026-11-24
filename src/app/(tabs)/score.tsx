@@ -42,6 +42,7 @@ export default function ScoreScreen() {
         ListHeaderComponent={
           <View style={styles.header}>
             <Button title="+ New match" onPress={() => router.push('/match/new')} />
+            <Button title="My teams" variant="secondary" onPress={() => router.push('/teams')} />
             {matches && matches.length > 0 ? (
               <AppText variant="caption" color="muted">
                 Saved on this phone · long-press a match to delete it
