@@ -39,6 +39,12 @@
       "@react-native-firebase/auth",
       "@react-native-google-signin/google-signin",
       "expo-sqlite",
+      [
+        "expo-location",
+        {
+          "locationWhenInUsePermission": "CrickRate uses your location to suggest the ground you are playing at."
+        }
+      ],
       "./plugins/with-firebase-bom"
     ],
     "experiments": {

@@ -6,7 +6,8 @@ import { KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Swit
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { AppText, Button, Card, Chip, TextField } from '@/components/ui';
-import { createMatch, newId } from '@/features/scoring/db';
+import { GroundField } from '@/features/grounds/ground-picker';
+import { createMatch, newId, type Ground } from '@/features/scoring/db';
 import { fonts, radius, space, useColors } from '@/theme';
 
 const OVER_PRESETS = [5, 6, 8, 10, 12, 15, 20];
@@ -22,6 +23,8 @@ export default function NewMatchScreen() {
   const [playersPerSide, setPlayersPerSide] = useState(11);
   const [tossWinner, setTossWinner] = useState<0 | 1 | null>(null);
   const [decision, setDecision] = useState<'bat' | 'bowl' | null>(null);
+  const [ground, setGround] = useState<Ground | null>(null);
+  const [trackShots, setTrackShots] = useState(true);
 
   const [showRules, setShowRules] = useState(false);
   const [wideRuns, setWideRuns] = useState(1);
@@ -63,7 +66,12 @@ export default function NewMatchScreen() {
       maxOversPerBowler: bowlerLimit,
     };
     try {
-      const id = await createMatch(db, { config, toss: { winnerTeamId: winner, decision } });
+      const id = await createMatch(db, {
+        config,
+        toss: { winnerTeamId: winner, decision },
+        groundId: ground?.id ?? null,
+        settings: { trackShots },
+      });
       router.replace({ pathname: '/match/[id]', params: { id } });
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
@@ -77,6 +85,10 @@ export default function NewMatchScreen() {
         <Section title="Teams">
           <TextField label="Team 1" value={teamA} onChangeText={setTeamA} placeholder="e.g. Sunday Strikers" autoCapitalize="words" maxLength={30} />
           <TextField label="Team 2" value={teamB} onChangeText={setTeamB} placeholder="e.g. Office XI" autoCapitalize="words" maxLength={30} />
+        </Section>
+
+        <Section title="Ground (optional)">
+          <GroundField value={ground} onChange={setGround} />
         </Section>
 
         <Section title="Overs per innings">
@@ -124,6 +136,12 @@ export default function NewMatchScreen() {
             <Stepper label="Runs for a wide" value={wideRuns} min={0} max={2} onChange={setWideRuns} />
             <Stepper label="Runs for a no-ball" value={noBallRuns} min={0} max={2} onChange={setNoBallRuns} />
             <Toggle label="Free hit after a no-ball" value={freeHit} onChange={setFreeHit} />
+            <Toggle
+              label="Ask shot direction"
+              hint="One tap per scoring shot, for wagon wheels"
+              value={trackShots}
+              onChange={setTrackShots}
+            />
             <Toggle
               label="Last man stands"
               hint="The last batter can bat alone"

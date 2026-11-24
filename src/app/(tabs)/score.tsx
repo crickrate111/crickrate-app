@@ -73,7 +73,8 @@ export default function ScoreScreen() {
                 </View>
                 <AppText color="textSoft">{item.summary ?? 'Not started'}</AppText>
                 <AppText variant="caption" color={item.resultText ? 'primary' : 'muted'}>
-                  {item.resultText ?? `${item.config.oversPerInnings} overs · ${formatDate(item.createdAt)}`}
+                  {item.resultText ??
+                    [`${item.config.oversPerInnings} overs`, item.ground?.name, formatDate(item.createdAt)].filter(Boolean).join(' · ')}
                 </AppText>
               </Card>
             )}

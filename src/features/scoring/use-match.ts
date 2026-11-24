@@ -17,7 +17,10 @@ import {
   getMatch,
   newId,
   savePlayers,
+  saveSettings,
+  type BatHand,
   type LocalMatch,
+  type MatchSettings,
   type Player,
 } from './db';
 
@@ -126,6 +129,31 @@ export function useMatch(matchId: string) {
     [db, matchId, commit, enqueue],
   );
 
+  /** Saves whether a batter is right- or left-handed (used to draw their shots). */
+  const setBatHand = useCallback(
+    (playerId: string, bats: BatHand) =>
+      enqueue(async () => {
+        const cur = ref.current;
+        if (!cur) return;
+        const players = cur.match.players.map((p) => (p.id === playerId ? { ...p, bats } : p));
+        await savePlayers(db, matchId, players);
+        commit({ ...cur, match: { ...cur.match, players } });
+      }),
+    [db, matchId, commit, enqueue],
+  );
+
+  const updateSettings = useCallback(
+    (patch: Partial<MatchSettings>) =>
+      enqueue(async () => {
+        const cur = ref.current;
+        if (!cur) return;
+        const settings = { ...cur.match.settings, ...patch };
+        await saveSettings(db, matchId, settings);
+        commit({ ...cur, match: { ...cur.match, settings } });
+      }),
+    [db, matchId, commit, enqueue],
+  );
+
   const players = data?.match.players ?? [];
   return {
     match: data?.match ?? null,
@@ -135,6 +163,8 @@ export function useMatch(matchId: string) {
     record,
     undo,
     addPlayer,
+    setBatHand,
+    updateSettings,
     nameOf: (id: string | null | undefined) => playerName(players, id),
     teamName: (teamId: TeamId) => teamNameOf(data?.match ?? null, teamId),
   };

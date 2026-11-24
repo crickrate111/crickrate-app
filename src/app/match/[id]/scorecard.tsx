@@ -5,6 +5,7 @@ import { ActivityIndicator, ScrollView, StyleSheet, View } from 'react-native';
 
 import { AppText, Card, Chip, EmptyState } from '@/components/ui';
 import { useMatch, type MatchController } from '@/features/scoring/use-match';
+import { WagonWheelCard } from '@/features/scoring/ui/wagon-wheel-card';
 import { space, useColors } from '@/theme';
 
 export default function ScorecardScreen() {
@@ -25,6 +26,11 @@ export default function ScorecardScreen() {
 
   return (
     <ScrollView style={{ backgroundColor: c.background }} contentContainerStyle={styles.content}>
+      {ctl.match?.ground ? (
+        <AppText variant="caption" color="muted">
+          {[ctl.match.ground.name, ctl.match.ground.city].filter(Boolean).join(', ')}
+        </AppText>
+      ) : null}
       {state.result ? (
         <AppText variant="heading" color="primary">
           {state.result.text}
@@ -118,6 +124,8 @@ export default function ScorecardScreen() {
           );
         })}
       </Card>
+
+      <WagonWheelCard key={index} ctl={ctl} innings={index} />
     </ScrollView>
   );
 }

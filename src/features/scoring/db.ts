@@ -9,15 +9,29 @@ import type { MatchConfigInput, ScoringEvent, StoredEvent, TeamId } from '@crick
 import { randomUUID } from 'expo-crypto';
 import type { SQLiteDatabase } from 'expo-sqlite';
 
-export type Player = { id: string; name: string; teamId: TeamId };
+export type BatHand = 'right' | 'left';
+export type Player = { id: string; name: string; teamId: TeamId; bats?: BatHand };
 export type Toss = { winnerTeamId: TeamId; decision: 'bat' | 'bowl' };
 export type MatchStatus = 'in_progress' | 'completed';
+export type MatchSettings = { trackShots: boolean };
+export const DEFAULT_SETTINGS: MatchSettings = { trackShots: true };
+
+export type Ground = {
+  id: string;
+  name: string;
+  city: string | null;
+  lat: number | null;
+  lng: number | null;
+  lastUsedAt: number;
+};
 
 export type LocalMatch = {
   id: string;
   config: MatchConfigInput;
   players: Player[];
   toss: Toss;
+  ground: Ground | null;
+  settings: MatchSettings;
   status: MatchStatus;
   resultText: string | null;
   /** One-line score for lists, e.g. "Strikers 142/6 (20) · Titans 98/3 (12.4)". */
@@ -31,17 +45,29 @@ type MatchRow = {
   config: string;
   players: string;
   toss: string;
+  ground_id: string | null;
+  settings: string | null;
   status: MatchStatus;
   result_text: string | null;
   summary: string | null;
   created_at: number;
   updated_at: number;
 };
+type GroundRow = { id: string; name: string; city: string | null; lat: number | null; lng: number | null; last_used_at: number };
+/** A match row joined with its ground (columns prefixed g_). */
+type MatchJoinRow = MatchRow & {
+  g_id: string | null;
+  g_name: string | null;
+  g_city: string | null;
+  g_lat: number | null;
+  g_lng: number | null;
+  g_last_used_at: number | null;
+};
 
 type EventRow = { id: string; seq: number; event: string };
 
 export const DATABASE_NAME = 'crickrate.db';
-const SCHEMA_VERSION = 1;
+const SCHEMA_VERSION = 2;
 
 /** Runs on app start (SQLiteProvider onInit). Bump SCHEMA_VERSION and add a step for each change. */
 export async function migrate(db: SQLiteDatabase) {
@@ -73,15 +99,44 @@ export async function migrate(db: SQLiteDatabase) {
       );
     `);
   }
+  if (version < 2) {
+    // Grounds (for ground-wise stats) and per-match settings (e.g. shot tracking).
+    await db.execAsync(`
+      CREATE TABLE IF NOT EXISTS grounds (
+        id TEXT PRIMARY KEY NOT NULL,
+        name TEXT NOT NULL,
+        city TEXT,
+        lat REAL,
+        lng REAL,
+        created_at INTEGER NOT NULL,
+        last_used_at INTEGER NOT NULL
+      );
+      ALTER TABLE matches ADD COLUMN ground_id TEXT REFERENCES grounds(id) ON DELETE SET NULL;
+      ALTER TABLE matches ADD COLUMN settings TEXT;
+    `);
+  }
   await db.execAsync(`PRAGMA user_version = ${SCHEMA_VERSION}`);
 }
 
-function toMatch(r: MatchRow): LocalMatch {
+const MATCH_SELECT = `
+  SELECT m.*, g.id AS g_id, g.name AS g_name, g.city AS g_city, g.lat AS g_lat, g.lng AS g_lng,
+         g.last_used_at AS g_last_used_at
+  FROM matches m LEFT JOIN grounds g ON g.id = m.ground_id`;
+
+function toGround(r: GroundRow): Ground {
+  return { id: r.id, name: r.name, city: r.city, lat: r.lat, lng: r.lng, lastUsedAt: r.last_used_at };
+}
+
+function toMatch(r: MatchJoinRow): LocalMatch {
   return {
     id: r.id,
     config: JSON.parse(r.config),
     players: JSON.parse(r.players),
     toss: JSON.parse(r.toss),
+    ground: r.g_id
+      ? toGround({ id: r.g_id, name: r.g_name ?? '', city: r.g_city, lat: r.g_lat, lng: r.g_lng, last_used_at: r.g_last_used_at ?? 0 })
+      : null,
+    settings: { ...DEFAULT_SETTINGS, ...(r.settings ? JSON.parse(r.settings) : {}) },
     status: r.status,
     resultText: r.result_text,
     summary: r.summary,
@@ -94,26 +149,31 @@ export const newId = () => randomUUID();
 
 export async function createMatch(
   db: SQLiteDatabase,
-  input: { config: MatchConfigInput; toss: Toss; players?: Player[] },
+  input: { config: MatchConfigInput; toss: Toss; players?: Player[]; groundId?: string | null; settings?: MatchSettings },
 ): Promise<string> {
   const id = newId();
   const now = Date.now();
-  await db.runAsync(
-    `INSERT INTO matches (id, config, players, toss, status, created_at, updated_at)
-     VALUES (?, ?, ?, ?, 'in_progress', ?, ?)`,
-    id,
-    JSON.stringify(input.config),
-    JSON.stringify(input.players ?? []),
-    JSON.stringify(input.toss),
-    now,
-    now,
-  );
+  await db.withTransactionAsync(async () => {
+    await db.runAsync(
+      `INSERT INTO matches (id, config, players, toss, ground_id, settings, status, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, 'in_progress', ?, ?)`,
+      id,
+      JSON.stringify(input.config),
+      JSON.stringify(input.players ?? []),
+      JSON.stringify(input.toss),
+      input.groundId ?? null,
+      JSON.stringify(input.settings ?? DEFAULT_SETTINGS),
+      now,
+      now,
+    );
+    if (input.groundId) await db.runAsync('UPDATE grounds SET last_used_at = ? WHERE id = ?', now, input.groundId);
+  });
   return id;
 }
 
 export async function listMatches(db: SQLiteDatabase): Promise<LocalMatch[]> {
-  const rows = await db.getAllAsync<MatchRow>(
-    `SELECT * FROM matches ORDER BY (status = 'in_progress') DESC, updated_at DESC`,
+  const rows = await db.getAllAsync<MatchJoinRow>(
+    `${MATCH_SELECT} ORDER BY (m.status = 'in_progress') DESC, m.updated_at DESC`,
   );
   return rows.map(toMatch);
 }
@@ -122,7 +182,7 @@ export async function getMatch(
   db: SQLiteDatabase,
   id: string,
 ): Promise<{ match: LocalMatch; events: StoredEvent[] } | null> {
-  const row = await db.getFirstAsync<MatchRow>('SELECT * FROM matches WHERE id = ?', id);
+  const row = await db.getFirstAsync<MatchJoinRow>(`${MATCH_SELECT} WHERE m.id = ?`, id);
   if (!row) return null;
   const eventRows = await db.getAllAsync<EventRow>(
     'SELECT id, seq, event FROM match_events WHERE match_id = ? ORDER BY seq',
@@ -174,6 +234,43 @@ export async function savePlayers(db: SQLiteDatabase, matchId: string, players: 
     Date.now(),
     matchId,
   );
+}
+
+export async function saveSettings(db: SQLiteDatabase, matchId: string, settings: MatchSettings) {
+  await db.runAsync('UPDATE matches SET settings = ? WHERE id = ?', JSON.stringify(settings), matchId);
+}
+
+// --- Grounds ---------------------------------------------------------------
+
+/** Saved grounds, most recently used first. */
+export async function listGrounds(db: SQLiteDatabase): Promise<Ground[]> {
+  const rows = await db.getAllAsync<GroundRow>('SELECT * FROM grounds ORDER BY last_used_at DESC, name');
+  return rows.map(toGround);
+}
+
+export async function createGround(
+  db: SQLiteDatabase,
+  input: { name: string; city?: string | null; lat?: number | null; lng?: number | null },
+): Promise<Ground> {
+  const ground: Ground = {
+    id: newId(),
+    name: input.name.trim().replace(/\s+/g, ' '),
+    city: input.city?.trim().replace(/\s+/g, ' ') || null,
+    lat: input.lat ?? null,
+    lng: input.lng ?? null,
+    lastUsedAt: Date.now(),
+  };
+  await db.runAsync(
+    'INSERT INTO grounds (id, name, city, lat, lng, created_at, last_used_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
+    ground.id,
+    ground.name,
+    ground.city,
+    ground.lat,
+    ground.lng,
+    ground.lastUsedAt,
+    ground.lastUsedAt,
+  );
+  return ground;
 }
 
 export async function deleteMatch(db: SQLiteDatabase, matchId: string) {

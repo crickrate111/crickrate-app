@@ -11,6 +11,8 @@ import { ExtrasSheet, WicketSheet } from '@/features/scoring/ui/input-sheets';
 import { Keypad } from '@/features/scoring/ui/keypad';
 import { CreaseCard, ScorePanel, ThisOver } from '@/features/scoring/ui/scoreboard';
 import { Sheet } from '@/features/scoring/ui/sheet';
+import { ShotSheet } from '@/features/scoring/ui/shot-sheet';
+import { shotPrompt, type Shot, type ShotBallEvent } from '@/features/scoring/shots';
 import { useMatch } from '@/features/scoring/use-match';
 import { radius, space, useColors } from '@/theme';
 
@@ -27,6 +29,8 @@ export default function ScoringScreen() {
   const [wicketBall, setWicketBall] = useState<Pick<BallEvent, 'extra' | 'runs' | 'runsType'> | null>(null);
   const [wicketOpen, setWicketOpen] = useState(false);
   const [moreOpen, setMoreOpen] = useState(false);
+  // A ball waiting for its shot direction before it's saved.
+  const [pending, setPending] = useState<{ event: BallEvent; kind: 'shot' | 'catch' } | null>(null);
   // Event count when "Start 2nd innings" was tapped; any later event or undo makes it stale.
   const [startSecondAt, setStartSecondAt] = useState<number | null>(null);
   const [toast, setToast] = useState<{ text: string; error?: boolean } | null>(null);
@@ -54,6 +58,20 @@ export default function ScoringScreen() {
     else Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
   }
 
+  /** Saves a ball, first asking where it went if shot tracking is on. */
+  function submitBall(event: BallEvent) {
+    const kind = match?.settings.trackShots ? shotPrompt(event) : null;
+    if (kind) setPending({ event, kind });
+    else record(event);
+  }
+
+  function finishPending(shot: Shot | null) {
+    if (!pending) return;
+    setPending(null);
+    const event: ShotBallEvent = shot ? { ...pending.event, shot } : pending.event;
+    record(event);
+  }
+
   async function undo() {
     try {
       const what = await ctl.undo();
@@ -70,7 +88,7 @@ export default function ScoringScreen() {
 
   const inn = state.innings.at(-1);
   const title = `${ctl.teamName(state.config.teams[0].id)} vs ${ctl.teamName(state.config.teams[1].id)}`;
-  const inputOpen = extra !== null || wicketOpen || moreOpen;
+  const inputOpen = extra !== null || wicketOpen || moreOpen || pending !== null;
 
   return (
     <View style={[styles.flex, { backgroundColor: c.background }]}>
@@ -121,7 +139,7 @@ export default function ScoringScreen() {
           <Keypad
             disabled={status !== 'live'}
             canUndo={ctl.events.length > 0}
-            onRuns={(runs) => record({ type: 'ball', runs })}
+            onRuns={(runs) => submitBall({ type: 'ball', runs })}
             onExtra={setExtra}
             onWicket={() => {
               setWicketBall(null);
@@ -149,7 +167,7 @@ export default function ScoringScreen() {
         onClose={() => setExtra(null)}
         onSubmit={(e) => {
           setExtra(null);
-          record(e);
+          submitBall(e);
         }}
         onWicket={(ball) => {
           setExtra(null);
@@ -164,7 +182,7 @@ export default function ScoringScreen() {
           onClose={() => setWicketOpen(false)}
           onSubmit={(e) => {
             setWicketOpen(false);
-            record(e);
+            submitBall(e);
           }}
         />
       ) : null}
@@ -174,11 +192,27 @@ export default function ScoringScreen() {
         onClose={() => setMoreOpen(false)}
         onEvent={(e) => {
           setMoreOpen(false);
-          record(e);
+          if (e.type === 'ball') submitBall(e);
+          else record(e);
         }}
+      />
+      <ShotSheet
+        ctl={ctl}
+        kind={pending?.kind ?? null}
+        label={pending ? ballLabel(pending.event) : ''}
+        onShot={(shot) => finishPending(shot)}
+        onSkip={() => finishPending(null)}
+        onCancel={() => setPending(null)}
       />
     </View>
   );
+}
+
+function ballLabel(e: BallEvent): string {
+  if (e.wicket?.kind === 'caught') return 'Caught';
+  const runs = e.runs ?? 0;
+  const base = `${runs} run${runs === 1 ? '' : 's'}`;
+  return e.extra === 'noball' ? `No ball + ${base}` : base;
 }
 
 function ResultCard({ text, onScorecard }: { text: string; onScorecard: () => void }) {
@@ -269,6 +303,14 @@ function MoreSheet({
         <Button key={id} title={`Retire ${ctl.nameOf(id)}`} variant="secondary" onPress={() => retire(id)} />
       ))}
       <Button title="End innings" variant="secondary" onPress={endInnings} />
+      <Button
+        title={ctl.match?.settings.trackShots ? 'Stop asking shot direction' : 'Ask shot direction (wagon wheel)'}
+        variant="secondary"
+        onPress={() => {
+          ctl.updateSettings({ trackShots: !ctl.match?.settings.trackShots });
+          onClose();
+        }}
+      />
     </Sheet>
   );
 }
