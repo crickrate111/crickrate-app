@@ -139,6 +139,9 @@ export function validateSetup(format: Format, teamCount: number, rules: Rules): 
 
 // --- Points table --------------------------------------------------------
 
+/** A finished match, plus the winner of its super over(s) if it was tied and decided that way. */
+export type Decided = MatchState & { superOverWinner?: string | null };
+
 export type TableRow = {
   teamId: string;
   played: number;
@@ -157,7 +160,7 @@ export type TableRow = {
  * League table from completed matches. NRR = runs scored per over − runs conceded per over;
  * a side bowled out counts as having faced its full quota of overs (standard rule).
  */
-export function pointsTable(teamIds: string[], results: MatchState[], rules: Rules): TableRow[] {
+export function pointsTable(teamIds: string[], results: Decided[], rules: Rules): TableRow[] {
   const rows = new Map<string, TableRow>(
     teamIds.map((id) => [
       id,
@@ -185,10 +188,12 @@ export function pointsTable(teamIds: string[], results: MatchState[], rules: Rul
       const row = rows.get(id);
       if (!row) continue;
       row.played += 1;
-      if (state.result.type === 'tie') {
+      // A tie decided by a super over is a win for the super over winner (NRR above uses only the match itself).
+      const winner = winnerOf(state);
+      if (!winner) {
         row.tied += 1;
         row.points += rules.pointsTie;
-      } else if (state.result.winnerTeamId === id) {
+      } else if (winner === id) {
         row.won += 1;
         row.points += rules.pointsWin;
       } else row.lost += 1;
@@ -217,11 +222,13 @@ export type FixtureLike = {
   teamB: string | null;
   sourceA: string | null;
   sourceB: string | null;
-  state: MatchState | null;
+  state: Decided | null;
 };
 
-export function winnerOf(state: MatchState | null): string | null {
-  return state?.result && state.result.type === 'win' ? state.result.winnerTeamId : null;
+export function winnerOf(state: Decided | null): string | null {
+  if (!state?.result) return null;
+  if (state.result.type === 'win') return state.result.winnerTeamId;
+  return state.superOverWinner ?? null;
 }
 
 /** Fills knockout slots once the league is complete / the feeder match has a winner. */

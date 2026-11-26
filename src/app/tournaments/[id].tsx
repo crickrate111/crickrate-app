@@ -256,7 +256,12 @@ function FixtureCard({
   return (
     <Pressable
       disabled={!done}
-      onPress={() => f.match && router.push({ pathname: '/match/[id]/scorecard', params: { id: f.match.id } })}>
+      onPress={() => {
+        if (!f.match) return;
+        // An undecided tie opens the match screen, where the Super Over is played.
+        if (tied && !f.state?.superOverWinner) router.push({ pathname: '/match/[id]', params: { id: f.match.id } });
+        else router.push({ pathname: '/match/[id]/scorecard', params: { id: f.match.id } });
+      }}>
       {({ pressed }) => (
         <Card style={[styles.fixture, pressed && { backgroundColor: c.surface2 }]}>
           <View style={styles.fixtureTop}>
@@ -276,8 +281,8 @@ function FixtureCard({
           </AppText>
           {done ? (
             <AppText variant="label" color="primary">
-              {f.state!.result!.text}
-              {tied && f.stage !== 'league' ? ' · knockout tie: no winner recorded' : ''}
+              {f.state!.superOverWinner ? `Match tied · ${teamName(f.state!.superOverWinner)} won the Super Over` : f.state!.result!.text}
+              {tied && !f.state!.superOverWinner ? ' · open the match to play a Super Over' : ''}
             </AppText>
           ) : f.match ? (
             <AppText variant="caption" color="live">

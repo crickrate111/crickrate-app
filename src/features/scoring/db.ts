@@ -36,6 +36,9 @@ export type LocalMatch = {
   resultText: string | null;
   /** One-line score for lists, e.g. "Strikers 142/6 (20) · Titans 98/3 (12.4)". */
   summary: string | null;
+  /** Set on a super over: the tied match it decides, and which super over (1, 2…). */
+  superOverOf: string | null;
+  superOverNumber: number | null;
   createdAt: number;
   updatedAt: number;
 };
@@ -50,6 +53,8 @@ type MatchRow = {
   status: MatchStatus;
   result_text: string | null;
   summary: string | null;
+  super_over_of: string | null;
+  super_over_number: number | null;
   created_at: number;
   updated_at: number;
 };
@@ -67,7 +72,7 @@ type MatchJoinRow = MatchRow & {
 type EventRow = { id: string; seq: number; event: string };
 
 export const DATABASE_NAME = 'crickrate.db';
-const SCHEMA_VERSION = 5;
+const SCHEMA_VERSION = 6;
 
 /** Runs on app start (SQLiteProvider onInit). Bump SCHEMA_VERSION and add a step for each change. */
 export async function migrate(db: SQLiteDatabase) {
@@ -187,6 +192,14 @@ export async function migrate(db: SQLiteDatabase) {
       ALTER TABLE fixtures ADD COLUMN ground_id TEXT REFERENCES grounds(id) ON DELETE SET NULL;
     `);
   }
+  if (version < 6) {
+    // Super overs are 1-over matches linked to the tied match they decide.
+    await db.execAsync(`
+      ALTER TABLE matches ADD COLUMN super_over_of TEXT REFERENCES matches(id) ON DELETE CASCADE;
+      ALTER TABLE matches ADD COLUMN super_over_number INTEGER;
+      CREATE INDEX IF NOT EXISTS matches_super_over ON matches(super_over_of);
+    `);
+  }
   await db.execAsync(`PRAGMA user_version = ${SCHEMA_VERSION}`);
 }
 
@@ -212,6 +225,8 @@ function toMatch(r: MatchJoinRow): LocalMatch {
     status: r.status,
     resultText: r.result_text,
     summary: r.summary,
+    superOverOf: r.super_over_of,
+    superOverNumber: r.super_over_number,
     createdAt: r.created_at,
     updatedAt: r.updated_at,
   };
@@ -221,20 +236,29 @@ export const newId = () => randomUUID();
 
 export async function createMatch(
   db: SQLiteDatabase,
-  input: { config: MatchConfigInput; toss: Toss; players?: Player[]; groundId?: string | null; settings?: MatchSettings },
+  input: {
+    config: MatchConfigInput;
+    toss: Toss;
+    players?: Player[];
+    groundId?: string | null;
+    settings?: MatchSettings;
+    superOver?: { of: string; number: number };
+  },
 ): Promise<string> {
   const id = newId();
   const now = Date.now();
   await db.withTransactionAsync(async () => {
     await db.runAsync(
-      `INSERT INTO matches (id, config, players, toss, ground_id, settings, status, created_at, updated_at)
-       VALUES (?, ?, ?, ?, ?, ?, 'in_progress', ?, ?)`,
+      `INSERT INTO matches (id, config, players, toss, ground_id, settings, status, super_over_of, super_over_number, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, 'in_progress', ?, ?, ?, ?)`,
       id,
       JSON.stringify(input.config),
       JSON.stringify(input.players ?? []),
       JSON.stringify(input.toss),
       input.groundId ?? null,
       JSON.stringify(input.settings ?? DEFAULT_SETTINGS),
+      input.superOver?.of ?? null,
+      input.superOver?.number ?? null,
       now,
       now,
     );
@@ -245,9 +269,28 @@ export async function createMatch(
 
 export async function listMatches(db: SQLiteDatabase): Promise<LocalMatch[]> {
   const rows = await db.getAllAsync<MatchJoinRow>(
-    `${MATCH_SELECT} ORDER BY (m.status = 'in_progress') DESC, m.updated_at DESC`,
+    `${MATCH_SELECT} WHERE m.super_over_of IS NULL ORDER BY (m.status = 'in_progress') DESC, m.updated_at DESC`,
   );
   return rows.map(toMatch);
+}
+
+/** Super overs played to decide a tied match, in order, with their events. */
+export async function getSuperOvers(db: SQLiteDatabase, matchId: string): Promise<{ match: LocalMatch; events: StoredEvent[] }[]> {
+  const rows = await db.getAllAsync<{ id: string }>(
+    'SELECT id FROM matches WHERE super_over_of = ? ORDER BY super_over_number',
+    matchId,
+  );
+  const out: { match: LocalMatch; events: StoredEvent[] }[] = [];
+  for (const r of rows) {
+    const m = await getMatch(db, r.id);
+    if (m) out.push(m);
+  }
+  return out;
+}
+
+/** Updates the list result of a tied match once a super over decides it. */
+export async function setResultText(db: SQLiteDatabase, matchId: string, resultText: string) {
+  await db.runAsync('UPDATE matches SET result_text = ?, updated_at = ? WHERE id = ?', resultText, Date.now(), matchId);
 }
 
 export async function getMatch(
@@ -352,7 +395,8 @@ export async function deleteMatch(db: SQLiteDatabase, matchId: string) {
 
 /** Every match on this phone with its events (for stats). */
 export async function loadAllMatches(db: SQLiteDatabase): Promise<{ match: LocalMatch; events: StoredEvent[] }[]> {
-  const rows = await db.getAllAsync<MatchJoinRow>(`${MATCH_SELECT} ORDER BY m.created_at`);
+  // Super overs don't count towards career stats (as in official cricket).
+  const rows = await db.getAllAsync<MatchJoinRow>(`${MATCH_SELECT} WHERE m.super_over_of IS NULL ORDER BY m.created_at`);
   const eventRows = await db.getAllAsync<EventRow & { match_id: string }>(
     'SELECT match_id, id, seq, event FROM match_events ORDER BY match_id, seq',
   );

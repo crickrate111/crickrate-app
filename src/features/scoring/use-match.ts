@@ -17,14 +17,17 @@ import {
   appendEvent,
   deleteLastEvent,
   getMatch,
+  getSuperOvers,
   newId,
   savePlayers,
   saveSettings,
+  setResultText,
   type BatHand,
   type LocalMatch,
   type MatchSettings,
   type Player,
 } from './db';
+import { tiedResultText } from './super-over';
 
 type Loaded = { match: LocalMatch; events: StoredEvent[]; state: MatchState };
 
@@ -85,6 +88,8 @@ export function useMatch(matchId: string) {
         commit({ ...cur, events: [...cur.events, stored], state });
         try {
           await appendEvent(db, matchId, stored, matchUpdate(cur.match, state));
+          // A finished super over decides the tied match: update its result in the match list.
+          if (cur.match.superOverOf && state.result) await updateTiedMatch(db, cur.match.superOverOf, cur.match).catch(() => {});
           return null;
         } catch (err) {
           commit(prev);
@@ -107,6 +112,7 @@ export function useMatch(matchId: string) {
         commit({ ...cur, events, state });
         try {
           await deleteLastEvent(db, matchId, last.seq, matchUpdate(cur.match, state));
+          if (cur.match.superOverOf && cur.state.result) await updateTiedMatch(db, cur.match.superOverOf, cur.match).catch(() => {});
         } catch (err) {
           commit(prev);
           throw err;
@@ -172,6 +178,12 @@ export function useMatch(matchId: string) {
     nameOf: (id: string | null | undefined) => playerName(players, id),
     teamName: (teamId: TeamId) => teamNameOf(data?.match ?? null, teamId),
   };
+}
+
+async function updateTiedMatch(db: ReturnType<typeof useSQLiteContext>, parentId: string, so: LocalMatch) {
+  const rows = await getSuperOvers(db, parentId);
+  const states = rows.map((r) => replay(r.match.config, r.events));
+  await setResultText(db, parentId, tiedResultText(states, (id) => teamNameOf(so, id)));
 }
 
 export function playerName(players: Player[], id: string | null | undefined) {

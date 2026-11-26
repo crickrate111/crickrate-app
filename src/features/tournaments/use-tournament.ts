@@ -1,14 +1,15 @@
-import { replay, type MatchState, type StoredEvent } from '@crickrate/scoring-engine';
+import { replay, type StoredEvent } from '@crickrate/scoring-engine';
 import { useFocusEffect } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
 import { useCallback, useMemo, useState } from 'react';
 
-import { getMatch, listGrounds, type Ground, type LocalMatch } from '@/features/scoring/db';
+import { getMatch, getSuperOvers, listGrounds, type Ground, type LocalMatch } from '@/features/scoring/db';
+import { superOverWinner } from '@/features/scoring/super-over';
 import { playerStats } from '@/features/stats/compute';
 import { teamNames } from '@/features/teams/db';
 
 import { getTournament, type Fixture, type Tournament } from './db';
-import { mvpPoints, pointsTable, resolveTeams, winnerOf } from './logic';
+import { mvpPoints, pointsTable, resolveTeams, winnerOf, type Decided } from './logic';
 
 type Loaded = {
   tournament: Tournament;
@@ -16,14 +17,14 @@ type Loaded = {
   fixtures: Fixture[];
   names: Map<string, string>;
   grounds: Map<string, Ground>;
-  matches: Map<string, { match: LocalMatch; events: StoredEvent[]; state: MatchState }>;
+  matches: Map<string, { match: LocalMatch; events: StoredEvent[]; state: Decided }>;
 };
 
 export type FixtureView = Fixture & {
   a: string | null;
   b: string | null;
   match: LocalMatch | null;
-  state: MatchState | null;
+  state: Decided | null;
   ground: Ground | null;
 };
 
@@ -40,13 +41,18 @@ export function useTournament(id: string, reload = 0) {
       (async () => {
         const t = await getTournament(db, id);
         if (!t) return null;
-        const matches = new Map<string, { match: LocalMatch; events: StoredEvent[]; state: MatchState }>();
+        const matches = new Map<string, { match: LocalMatch; events: StoredEvent[]; state: Decided }>();
         for (const f of t.fixtures) {
           if (!f.matchId) continue;
           const m = await getMatch(db, f.matchId);
           if (!m) continue;
           try {
-            matches.set(f.id, { ...m, state: replay(m.match.config, m.events) });
+            const state: Decided = replay(m.match.config, m.events);
+            if (state.result?.type === 'tie') {
+              const sos = (await getSuperOvers(db, m.match.id)).map((s) => replay(s.match.config, s.events));
+              state.superOverWinner = superOverWinner(sos);
+            }
+            matches.set(f.id, { ...m, state });
           } catch {
             // unreadable match: treat the fixture as not played
           }
@@ -76,7 +82,7 @@ export function useTournament(id: string, reload = 0) {
     const league = fixtures.filter((f) => f.stage === 'league');
     const table = pointsTable(
       teamIds,
-      league.map((f) => matches.get(f.id)?.state).filter((s): s is MatchState => !!s?.result),
+      league.map((f) => matches.get(f.id)?.state).filter((s): s is Decided => !!s?.result),
       tournament.rules,
     );
     const slots = resolveTeams(

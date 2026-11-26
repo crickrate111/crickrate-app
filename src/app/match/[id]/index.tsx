@@ -13,7 +13,9 @@ import { CreaseCard, ScorePanel, ThisOver } from '@/features/scoring/ui/scoreboa
 import { Sheet } from '@/features/scoring/ui/sheet';
 import { ShotSheet } from '@/features/scoring/ui/shot-sheet';
 import { shotPrompt, type Shot, type ShotBallEvent } from '@/features/scoring/shots';
+import { needsSuperOver, superOverWinner } from '@/features/scoring/super-over';
 import { useMatch } from '@/features/scoring/use-match';
+import { useSuperOvers, type SuperOver } from '@/features/scoring/use-super-overs';
 import { radius, space, useColors } from '@/theme';
 
 type BallEvent = Extract<ScoringEvent, { type: 'ball' }>;
@@ -23,6 +25,8 @@ export default function ScoringScreen() {
   const c = useColors();
   const insets = useSafeAreaInsets();
   const ctl = useMatch(id);
+  const superOvers = useSuperOvers(id);
+  const [startingSuperOver, setStartingSuperOver] = useState(false);
   const { state, match } = ctl;
 
   const [extra, setExtra] = useState<Extra | null>(null);
@@ -87,7 +91,21 @@ export default function ScoringScreen() {
   if (!state || !match) return <ActivityIndicator color={c.primary} style={styles.loader} />;
 
   const inn = state.innings.at(-1);
-  const title = `${ctl.teamName(state.config.teams[0].id)} vs ${ctl.teamName(state.config.teams[1].id)}`;
+  const vs = `${ctl.teamName(state.config.teams[0].id)} vs ${ctl.teamName(state.config.teams[1].id)}`;
+  const title = match.superOverOf ? `Super Over${match.superOverNumber && match.superOverNumber > 1 ? ` ${match.superOverNumber}` : ''}` : vs;
+
+  async function playSuperOver() {
+    if (!match || !state) return;
+    setStartingSuperOver(true);
+    try {
+      const soId = await superOvers.start(match, state);
+      router.push({ pathname: '/match/[id]', params: { id: soId } });
+    } catch (e) {
+      showError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setStartingSuperOver(false);
+    }
+  }
   const inputOpen = extra !== null || wicketOpen || moreOpen || pending !== null;
 
   return (
@@ -110,7 +128,23 @@ export default function ScoringScreen() {
         <ScorePanel ctl={ctl} state={state} />
         <View style={styles.body}>
           {status === 'completed' ? (
-            <ResultCard text={state.result?.text ?? 'Match complete'} onScorecard={() => router.push({ pathname: '/match/[id]/scorecard', params: { id } })} />
+            match.superOverOf ? (
+              <SuperOverResultCard
+                text={state.result?.type === 'tie' ? 'Super Over tied' : `${ctl.teamName(superOverWinner([state]) ?? '')} won the Super Over`}
+                tied={state.result?.type === 'tie'}
+              />
+            ) : state.result?.type === 'tie' ? (
+              <TiedCard
+                list={superOvers.list ?? []}
+                teamName={ctl.teamName}
+                canPlay={superOvers.list !== null && needsSuperOver(state, superOvers.list.map((s) => s.state))}
+                starting={startingSuperOver}
+                onPlay={playSuperOver}
+                onScorecard={() => router.push({ pathname: '/match/[id]/scorecard', params: { id } })}
+              />
+            ) : (
+              <ResultCard text={state.result?.text ?? 'Match complete'} onScorecard={() => router.push({ pathname: '/match/[id]/scorecard', params: { id } })} />
+            )
           ) : status === 'innings_break' ? (
             <InningsBreakCard ctl={ctl} onStart={() => setStartSecondAt(ctl.events.length)} onUndo={undo} />
           ) : inn ? (
@@ -213,6 +247,82 @@ function ballLabel(e: BallEvent): string {
   const runs = e.runs ?? 0;
   const base = `${runs} run${runs === 1 ? '' : 's'}`;
   return e.extra === 'noball' ? `No ball + ${base}` : base;
+}
+
+/** A tied match: super overs played so far, and the option to play (another) one. */
+function TiedCard({
+  list,
+  teamName,
+  canPlay,
+  starting,
+  onPlay,
+  onScorecard,
+}: {
+  list: SuperOver[];
+  teamName: (id: string) => string;
+  canPlay: boolean;
+  starting: boolean;
+  onPlay: () => void;
+  onScorecard: () => void;
+}) {
+  const winner = superOverWinner(list.map((s) => s.state));
+  const inProgress = list.find((s) => !s.state.result);
+  return (
+    <Card style={styles.centerCard}>
+      <AppText variant="eyebrow" color="primary">
+        Result
+      </AppText>
+      <AppText variant="display" style={styles.center}>
+        {winner ? `${teamName(winner)} won` : 'Match tied'}
+      </AppText>
+      {list.map((s, i) => (
+        <Pressable key={s.match.id} onPress={() => router.push({ pathname: '/match/[id]', params: { id: s.match.id } })} hitSlop={6}>
+          <AppText color="textSoft" style={styles.center}>
+            Super Over{list.length > 1 ? ` ${i + 1}` : ''}:{' '}
+            {s.state.innings.map((inn) => `${teamName(inn.battingTeamId)} ${inn.runs}/${inn.wickets}`).join(' · ') || 'not started'}
+            {s.state.result ? (s.state.result.type === 'tie' ? ' (tied)' : '') : ' (in progress)'}
+          </AppText>
+        </Pressable>
+      ))}
+      <View style={styles.actions}>
+        {inProgress ? (
+          <Button title="Continue Super Over" onPress={() => router.push({ pathname: '/match/[id]', params: { id: inProgress.match.id } })} />
+        ) : canPlay ? (
+          <>
+            <Button title={list.length ? 'Play another Super Over' : 'Play Super Over'} onPress={onPlay} loading={starting} />
+            {!list.length ? (
+              <AppText variant="caption" color="muted" style={styles.center}>
+                1 over, 2 wickets each. The team that batted second bats first.
+              </AppText>
+            ) : null}
+          </>
+        ) : null}
+        <Button title="Full scorecard" variant={canPlay || inProgress ? 'secondary' : 'primary'} onPress={onScorecard} />
+        <Button title="Back to matches" variant="secondary" onPress={() => router.back()} />
+      </View>
+    </Card>
+  );
+}
+
+function SuperOverResultCard({ text, tied }: { text: string; tied: boolean }) {
+  return (
+    <Card style={styles.centerCard}>
+      <AppText variant="eyebrow" color="primary">
+        Super Over
+      </AppText>
+      <AppText variant="display" style={styles.center}>
+        {text}
+      </AppText>
+      {tied ? (
+        <AppText color="muted" style={styles.center}>
+          Go back to the match to play another Super Over.
+        </AppText>
+      ) : null}
+      <View style={styles.actions}>
+        <Button title="Back to the match" onPress={() => router.back()} />
+      </View>
+    </Card>
+  );
 }
 
 function ResultCard({ text, onScorecard }: { text: string; onScorecard: () => void }) {
