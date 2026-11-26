@@ -3,7 +3,7 @@ import { useFocusEffect } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
 import { useCallback, useMemo, useState } from 'react';
 
-import { getMatch, type LocalMatch } from '@/features/scoring/db';
+import { getMatch, listGrounds, type Ground, type LocalMatch } from '@/features/scoring/db';
 import { playerStats } from '@/features/stats/compute';
 import { teamNames } from '@/features/teams/db';
 
@@ -15,6 +15,7 @@ type Loaded = {
   teamIds: string[];
   fixtures: Fixture[];
   names: Map<string, string>;
+  grounds: Map<string, Ground>;
   matches: Map<string, { match: LocalMatch; events: StoredEvent[]; state: MatchState }>;
 };
 
@@ -23,12 +24,13 @@ export type FixtureView = Fixture & {
   b: string | null;
   match: LocalMatch | null;
   state: MatchState | null;
+  ground: Ground | null;
 };
 
 export type Leader = { playerId: string; name: string; teamName: string; value: number; detail: string };
 
 /** Loads a tournament with its matches and derives fixtures, table, champion and leaders. */
-export function useTournament(id: string) {
+export function useTournament(id: string, reload = 0) {
   const db = useSQLiteContext();
   const [data, setData] = useState<Loaded | null | undefined>(undefined);
 
@@ -49,19 +51,28 @@ export function useTournament(id: string) {
             // unreadable match: treat the fixture as not played
           }
         }
-        return { ...t, names: await teamNames(db, t.teamIds), matches };
+        const grounds = new Map((await listGrounds(db)).map((g) => [g.id, g]));
+        return { ...t, names: await teamNames(db, t.teamIds), grounds, matches };
       })()
         .then((d) => !cancelled && setData(d))
         .catch(() => !cancelled && setData(null));
       return () => {
         cancelled = true;
       };
-    }, [db, id]),
+      // `reload` refetches after an edit on this screen.
+      // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [db, id, reload]),
   );
 
   return useMemo(() => {
     if (!data) return data;
-    const { tournament, teamIds, fixtures, names, matches } = data;
+    const { tournament, teamIds, names, grounds, matches } = data;
+    // League by date (unscheduled last, in match order); knockouts after, in bracket order.
+    const fixtures = [...data.fixtures].sort((x, y) => {
+      if ((x.stage === 'league') !== (y.stage === 'league')) return x.stage === 'league' ? -1 : 1;
+      if (x.stage === 'league') return (x.scheduledAt ?? Infinity) - (y.scheduledAt ?? Infinity) || x.position - y.position;
+      return x.round - y.round || x.position - y.position;
+    });
     const league = fixtures.filter((f) => f.stage === 'league');
     const table = pointsTable(
       teamIds,
@@ -71,6 +82,7 @@ export function useTournament(id: string) {
     const slots = resolveTeams(
       fixtures.map((f) => ({ ...f, state: matches.get(f.id)?.state ?? null })),
       table,
+      tournament.rules,
     );
     const views: FixtureView[] = fixtures.map((f) => ({
       ...f,
@@ -78,11 +90,12 @@ export function useTournament(id: string) {
       b: slots.get(f.id)?.b ?? null,
       match: matches.get(f.id)?.match ?? null,
       state: matches.get(f.id)?.state ?? null,
+      ground: grounds.get(f.groundId ?? tournament.groundId ?? '') ?? null,
     }));
 
     const final = views.find((f) => f.stage === 'final');
     const allDone = views.length > 0 && views.every((f) => f.state?.result);
-    const champion = final ? winnerOf(final.state) : allDone ? (table[0]?.teamId ?? null) : null;
+    const champion = final ? winnerOf(final.state) : allDone && !tournament.rules.manualSchedule ? (table[0]?.teamId ?? null) : null;
 
     // Leaderboards over this tournament's matches.
     const played = [...matches.values()];

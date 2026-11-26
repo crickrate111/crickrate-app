@@ -26,6 +26,7 @@ export default function NewTournamentScreen() {
   const [format, setFormat] = useState<Format>('league_knockout');
   const [qualifiers, setQualifiers] = useState<2 | 4>(4);
   const [double, setDouble] = useState(false);
+  const [manual, setManual] = useState(false);
   const [overs, setOvers] = useState(10);
   const [playersPerSide, setPlayersPerSide] = useState(11);
   const [ground, setGround] = useState<Ground | null>(null);
@@ -42,7 +43,8 @@ export default function NewTournamentScreen() {
 
   const rules = { ...DEFAULT_RULES, qualifiers, doubleRoundRobin: double, playersPerSide };
   const problem = validateSetup(format, selected.length, rules);
-  const preview = problem ? null : fixtureSummary(format, selected, rules);
+  const isManual = manual && format !== 'knockout';
+  const preview = problem ? null : fixtureSummary(format, selected, rules, isManual);
 
   function toggle(id: string) {
     setSelected((cur) => (cur.includes(id) ? cur.filter((x) => x !== id) : [...cur, id]));
@@ -64,7 +66,15 @@ export default function NewTournamentScreen() {
     setError(null);
     setSaving(true);
     try {
-      const id = await createTournament(db, { name, format, overs, rules, teamIds: selected, groundId: ground?.id ?? null });
+      const id = await createTournament(db, {
+        name,
+        format,
+        overs,
+        rules: { ...rules, manualSchedule: isManual },
+        teamIds: selected,
+        groundId: ground?.id ?? null,
+        manualLeague: isManual,
+      });
       router.replace({ pathname: '/tournaments/[id]', params: { id } });
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
@@ -90,7 +100,15 @@ export default function NewTournamentScreen() {
             </View>
           ) : null}
           {format !== 'knockout' ? (
-            <Toggle label="Play each team twice" hint="Double round robin" value={double} onChange={setDouble} />
+            <>
+              <Toggle
+                label="I’ll make the schedule myself"
+                hint={manual ? 'Start with no league matches and add them one by one' : 'League matches are generated for you (you can still edit them)'}
+                value={manual}
+                onChange={setManual}
+              />
+              {!manual ? <Toggle label="Play each team twice" hint="Double round robin" value={double} onChange={setDouble} /> : null}
+            </>
           ) : (
             <AppText variant="caption" color="muted">
               4 or 8 teams. They’re seeded in the order you pick them (1st plays last).
@@ -147,11 +165,14 @@ export default function NewTournamentScreen() {
   );
 }
 
-function fixtureSummary(format: Format, teamIds: string[], rules: Rules) {
+function fixtureSummary(format: Format, teamIds: string[], rules: Rules, manual: boolean) {
   const specs = generateFixtures(format, teamIds, rules);
   const league = specs.filter((s) => s.stage === 'league').length;
   const ko = specs.length - league;
-  return [league ? `${league} league matches` : null, ko ? `${ko} knockout match${ko === 1 ? '' : 'es'}` : null]
+  return [
+    manual ? 'league matches added by you' : league ? `${league} league matches` : null,
+    ko ? `${ko} knockout match${ko === 1 ? '' : 'es'}` : null,
+  ]
     .filter(Boolean)
     .join(' + ');
 }

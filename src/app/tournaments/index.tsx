@@ -51,8 +51,12 @@ export default function TournamentsScreen() {
               <AppText variant="caption" color="muted">
                 {FORMAT_LABEL[item.format]} · {item.teamCount} teams · {item.overs} overs
               </AppText>
-              <AppText variant="caption" color={item.played === item.total ? 'primary' : 'textSoft'}>
-                {item.played === item.total ? 'Completed' : `${item.played} of ${item.total} matches played`}
+              <AppText variant="caption" color={item.total && item.played === item.total ? 'primary' : 'textSoft'}>
+                {item.total === 0
+                  ? 'No matches scheduled yet'
+                  : item.played === item.total
+                    ? 'Completed'
+                    : `${item.played} of ${item.total} matches played`}
               </AppText>
             </Card>
           )}

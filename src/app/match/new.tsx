@@ -58,8 +58,10 @@ export default function NewMatchScreen() {
       const t = f ? await getTournament(db, f.tournamentId) : null;
       const [a, b] = await Promise.all([getTeam(db, fixtureA), getTeam(db, fixtureB)]);
       if (!f || !t || !a || !b) throw new Error('This fixture is no longer available.');
-      const grounds = t.tournament.groundId ? await listGrounds(db) : [];
-      return { f, t, a, b, ground: grounds.find((g) => g.id === t.tournament.groundId) ?? null };
+      // The fixture's own ground, else the tournament's main ground.
+      const groundId = f.groundId ?? t.tournament.groundId;
+      const grounds = groundId ? await listGrounds(db) : [];
+      return { f, t, a, b, ground: grounds.find((g) => g.id === groundId) ?? null };
     })()
       .then(({ f, t, a, b, ground: g }) => {
         setFixture({ id: f.id, label: f.label, tournament: t.tournament.name });

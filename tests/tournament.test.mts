@@ -68,3 +68,18 @@ test('knockout slots fill from the table and winners', () => {
   fx.find((f) => f.key === 'SF2')!.state = played('B', 'C', 1, 5); // C wins chasing
   assert.deepEqual(resolveTeams(fx, table).get('F'), { a: 'D', b: 'C' });
 });
+
+test('manual schedule: knockouts wait until the organiser closes the league', () => {
+  const specs = generateFixtures('league_knockout', ['A', 'B', 'C'], { ...DEFAULT_RULES, qualifiers: 2 });
+  const finalSpec = specs.find((s) => s.stage === 'final')!;
+  // Only one hand-added league match so far, and it's been played.
+  const fx = [
+    { id: 'M1', stage: 'league' as const, teamA: 'A', teamB: 'B', sourceA: null, sourceB: null, state: played('A', 'B', 6, 1) },
+    { id: 'F', stage: 'final' as const, teamA: null, teamB: null, sourceA: finalSpec.sourceA, sourceB: finalSpec.sourceB, state: null },
+  ];
+  const table = [{ teamId: 'A' }, { teamId: 'B' }, { teamId: 'C' }] as any;
+  assert.deepEqual(resolveTeams(fx, table, { manualSchedule: true }).get('F'), { a: null, b: null });
+  assert.deepEqual(resolveTeams(fx, table, { manualSchedule: true, leagueClosed: true }).get('F'), { a: 'A', b: 'B' });
+  // Generated schedules don't need closing.
+  assert.deepEqual(resolveTeams(fx, table).get('F'), { a: 'A', b: 'B' });
+});

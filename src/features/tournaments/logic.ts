@@ -14,6 +14,10 @@ export type Rules = {
   /** Teams going from the league to knockouts (league_knockout only): 2 = final, 4 = semis. */
   qualifiers: 2 | 4;
   playersPerSide: number;
+  /** League matches are added by hand, so "all matches played" doesn't mean the league is over. */
+  manualSchedule?: boolean;
+  /** Manual schedules only: the organiser has declared the league stage finished. */
+  leagueClosed?: boolean;
 };
 
 export const DEFAULT_RULES: Rules = { pointsWin: 2, pointsTie: 1, doubleRoundRobin: false, qualifiers: 4, playersPerSide: 11 };
@@ -221,9 +225,15 @@ export function winnerOf(state: MatchState | null): string | null {
 }
 
 /** Fills knockout slots once the league is complete / the feeder match has a winner. */
-export function resolveTeams(fixtures: FixtureLike[], table: TableRow[]): Map<string, { a: string | null; b: string | null }> {
+export function resolveTeams(
+  fixtures: FixtureLike[],
+  table: TableRow[],
+  rules?: Pick<Rules, 'manualSchedule' | 'leagueClosed'>,
+): Map<string, { a: string | null; b: string | null }> {
   const league = fixtures.filter((f) => f.stage === 'league');
-  const leagueDone = league.length > 0 && league.every((f) => f.state?.result);
+  const allPlayed = league.length > 0 && league.every((f) => f.state?.result);
+  // With a hand-made schedule, more matches may still be added, so the organiser closes the league.
+  const leagueDone = rules?.manualSchedule ? !!rules.leagueClosed && allPlayed : allPlayed;
   const out = new Map<string, { a: string | null; b: string | null }>();
   const byRef = new Map<string, FixtureLike>();
   for (const f of fixtures) {

@@ -4,7 +4,8 @@ import { useState } from 'react';
 import { ActivityIndicator, Alert, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 
 import { AppText, Button, Card, Chip, EmptyState } from '@/components/ui';
-import { deleteTournament } from '@/features/tournaments/db';
+import { addLeagueFixture, deleteFixture, deleteTournament, setLeagueClosed, updateFixture } from '@/features/tournaments/db';
+import { FixtureSheet, formatSchedule, type FixtureDraft } from '@/features/tournaments/fixture-sheet';
 import { FORMAT_LABEL } from '@/features/tournaments/labels';
 import { formatNrr, MVP_FORMULA, sourceLabel } from '@/features/tournaments/logic';
 import { useTournament, type FixtureView, type Leader } from '@/features/tournaments/use-tournament';
@@ -16,8 +17,11 @@ export default function TournamentScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const c = useColors();
   const db = useSQLiteContext();
-  const t = useTournament(id);
   const [tab, setTab] = useState<Tab>('fixtures');
+  // null = adding a match, a fixture = editing it, undefined = closed.
+  const [editing, setEditing] = useState<FixtureView | null | undefined>(undefined);
+  const [reload, setReload] = useState(0);
+  const t = useTournament(id, reload);
 
   if (t === undefined) return <ActivityIndicator color={c.primary} style={styles.loader} />;
   if (t === null) return <EmptyState android="error" ios="exclamationmark.triangle" title="Tournament not found" />;
@@ -25,6 +29,67 @@ export default function TournamentScreen() {
   const { tournament } = t;
   const hasTable = tournament.format !== 'knockout';
   const labelOf = (ref: string) => t.fixtures.find((f) => f.id === ref)?.label ?? 'previous match';
+
+  const teams = t.teamIds.map((tid) => ({ id: tid, name: t.teamName(tid) }));
+  const refresh = () => setReload((n) => n + 1);
+
+  async function saveFixture(draft: FixtureDraft): Promise<string | null> {
+    try {
+      if (editing) await updateFixture(db, editing.id, draft);
+      else await addLeagueFixture(db, tournament.id, draft);
+      setEditing(undefined);
+      refresh();
+      return null;
+    } catch (e) {
+      return e instanceof Error ? e.message : String(e);
+    }
+  }
+
+  function removeFixture(f: FixtureView) {
+    Alert.alert(`Delete ${f.label}?`, `${t!.teamName(f.a)} vs ${t!.teamName(f.b)} will be removed from the schedule.`, [
+      { text: 'Cancel', style: 'cancel' },
+      {
+        text: 'Delete',
+        style: 'destructive',
+        onPress: async () => {
+          try {
+            await deleteFixture(db, f.id);
+            setEditing(undefined);
+            refresh();
+          } catch (e) {
+            Alert.alert('Can’t delete', e instanceof Error ? e.message : String(e));
+          }
+        },
+      },
+    ]);
+  }
+
+  const league = t.fixtures.filter((f) => f.stage === 'league');
+  const knockoutStarted = t.fixtures.some((f) => f.stage !== 'league' && f.match);
+  const canCloseLeague =
+    tournament.format === 'league_knockout' &&
+    !!tournament.rules.manualSchedule &&
+    league.length > 0 &&
+    league.every((f) => f.state?.result);
+
+  function toggleLeague(closed: boolean) {
+    Alert.alert(
+      closed ? 'Finish the league stage?' : 'Reopen the league stage?',
+      closed
+        ? `The top ${tournament.rules.qualifiers} in the table go to the knockouts. You can reopen it until a knockout match starts.`
+        : 'Knockout teams are cleared until you finish the league again.',
+      [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: closed ? 'Finish league' : 'Reopen',
+          onPress: async () => {
+            await setLeagueClosed(db, tournament.id, closed);
+            refresh();
+          },
+        },
+      ],
+    );
+  }
 
   function confirmDelete() {
     Alert.alert(`Delete ${tournament.name}?`, 'Fixtures and the table are removed. Scored matches stay in your match list.', [
@@ -76,6 +141,14 @@ export default function TournamentScreen() {
 
         {tab === 'fixtures' ? (
           <View style={styles.list}>
+            {hasTable ? (
+              <Button title="+ Add match" variant="secondary" onPress={() => setEditing(null)} />
+            ) : null}
+            {t.fixtures.length === 0 ? (
+              <Card>
+                <AppText color="muted">No matches yet. Add them with “+ Add match”.</AppText>
+              </Card>
+            ) : null}
             {t.fixtures.map((f, i) => (
               <View key={f.id} style={styles.list}>
                 {i === 0 || t.fixtures[i - 1].stage !== f.stage ? (
@@ -83,7 +156,16 @@ export default function TournamentScreen() {
                     {f.stage === 'league' ? 'League' : f.stage === 'quarter' ? 'Quarter-finals' : f.stage === 'semi' ? 'Semi-finals' : 'Final'}
                   </AppText>
                 ) : null}
-                <FixtureCard f={f} teamName={t.teamName} labelOf={labelOf} />
+                <FixtureCard f={f} teamName={t.teamName} labelOf={labelOf} onEdit={() => setEditing(f)} />
+                {canCloseLeague && f.stage === 'league' && t.fixtures[i + 1]?.stage !== 'league' ? (
+                  tournament.rules.leagueClosed ? (
+                    !knockoutStarted ? (
+                      <Button title="Reopen league stage" variant="secondary" onPress={() => toggleLeague(false)} />
+                    ) : null
+                  ) : (
+                    <Button title="Finish league stage → fill knockouts" onPress={() => toggleLeague(true)} />
+                  )
+                ) : null}
               </View>
             ))}
           </View>
@@ -126,11 +208,40 @@ export default function TournamentScreen() {
 
         <Button title="Delete tournament" variant="secondary" onPress={confirmDelete} />
       </ScrollView>
+
+      {editing !== undefined ? (
+        <FixtureSheet
+          key={editing?.id ?? 'new'}
+          title={editing ? `Edit ${editing.label}` : 'Add match'}
+          teams={teams}
+          editTeams={!editing || editing.stage === 'league'}
+          initial={{
+            teamA: editing?.a ?? '',
+            teamB: editing?.b ?? '',
+            scheduledAt: editing?.scheduledAt ?? null,
+            groundId: editing?.groundId ?? null,
+          }}
+          initialGround={editing ? editing.ground : null}
+          onClose={() => setEditing(undefined)}
+          onSave={saveFixture}
+          onDelete={editing && editing.stage === 'league' ? () => removeFixture(editing) : undefined}
+        />
+      ) : null}
     </>
   );
 }
 
-function FixtureCard({ f, teamName, labelOf }: { f: FixtureView; teamName: (id: string | null) => string; labelOf: (ref: string) => string }) {
+function FixtureCard({
+  f,
+  teamName,
+  labelOf,
+  onEdit,
+}: {
+  f: FixtureView;
+  teamName: (id: string | null) => string;
+  labelOf: (ref: string) => string;
+  onEdit: () => void;
+}) {
   const c = useColors();
   const a = f.a ? teamName(f.a) : sourceLabel(f.sourceA, labelOf);
   const b = f.b ? teamName(f.b) : sourceLabel(f.sourceB, labelOf);
@@ -148,9 +259,18 @@ function FixtureCard({ f, teamName, labelOf }: { f: FixtureView; teamName: (id: 
       onPress={() => f.match && router.push({ pathname: '/match/[id]/scorecard', params: { id: f.match.id } })}>
       {({ pressed }) => (
         <Card style={[styles.fixture, pressed && { backgroundColor: c.surface2 }]}>
-          <AppText variant="caption" color="muted">
-            {f.label}
-          </AppText>
+          <View style={styles.fixtureTop}>
+            <AppText variant="caption" color="muted" style={styles.flex}>
+              {[f.label, f.scheduledAt ? formatSchedule(f.scheduledAt) : null, f.ground?.name].filter(Boolean).join(' · ')}
+            </AppText>
+            {!f.match ? (
+              <Pressable onPress={onEdit} hitSlop={10}>
+                <AppText variant="caption" color="primary">
+                  Edit
+                </AppText>
+              </Pressable>
+            ) : null}
+          </View>
           <AppText variant="heading">
             {a} vs {b}
           </AppText>
@@ -243,6 +363,7 @@ const styles = StyleSheet.create({
   list: { gap: space.sm },
   stage: { marginTop: space.sm },
   fixture: { gap: 2 },
+  fixtureTop: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
   action: { marginTop: space.xs, alignSelf: 'flex-start' },
   card: { gap: space.sm },
   row: { flexDirection: 'row', alignItems: 'center' },

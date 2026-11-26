@@ -67,7 +67,7 @@ type MatchJoinRow = MatchRow & {
 type EventRow = { id: string; seq: number; event: string };
 
 export const DATABASE_NAME = 'crickrate.db';
-const SCHEMA_VERSION = 4;
+const SCHEMA_VERSION = 5;
 
 /** Runs on app start (SQLiteProvider onInit). Bump SCHEMA_VERSION and add a step for each change. */
 export async function migrate(db: SQLiteDatabase) {
@@ -178,6 +178,13 @@ export async function migrate(db: SQLiteDatabase) {
         match_id TEXT REFERENCES matches(id) ON DELETE SET NULL
       );
       CREATE INDEX IF NOT EXISTS fixtures_tournament ON fixtures(tournament_id);
+    `);
+  }
+  if (version < 5) {
+    // Per-fixture schedule and ground (organisers can edit fixtures by hand).
+    await db.execAsync(`
+      ALTER TABLE fixtures ADD COLUMN scheduled_at INTEGER;
+      ALTER TABLE fixtures ADD COLUMN ground_id TEXT REFERENCES grounds(id) ON DELETE SET NULL;
     `);
   }
   await db.execAsync(`PRAGMA user_version = ${SCHEMA_VERSION}`);

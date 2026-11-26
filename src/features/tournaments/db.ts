@@ -26,6 +26,9 @@ export type Fixture = {
   sourceA: string | null;
   sourceB: string | null;
   matchId: string | null;
+  /** Epoch ms, or null if not scheduled. */
+  scheduledAt: number | null;
+  groundId: string | null;
 };
 
 type TournamentRow = {
@@ -49,6 +52,8 @@ type FixtureRow = {
   source_a: string | null;
   source_b: string | null;
   match_id: string | null;
+  scheduled_at: number | null;
+  ground_id: string | null;
 };
 
 const toTournament = (r: TournamentRow): Tournament => ({
@@ -73,16 +78,27 @@ const toFixture = (r: FixtureRow): Fixture => ({
   sourceA: r.source_a,
   sourceB: r.source_b,
   matchId: r.match_id,
+  scheduledAt: r.scheduled_at,
+  groundId: r.ground_id,
 });
 
 /** Creates the tournament, its teams (in seed order) and all fixtures. */
 export async function createTournament(
   db: SQLiteDatabase,
-  input: { name: string; format: Format; overs: number; rules: Rules; teamIds: string[]; groundId: string | null },
+  input: {
+    name: string;
+    format: Format;
+    overs: number;
+    rules: Rules;
+    teamIds: string[];
+    groundId: string | null;
+    /** Skip the generated league fixtures; the organiser adds them by hand. */
+    manualLeague?: boolean;
+  },
 ): Promise<string> {
   const id = newId();
   const now = Date.now();
-  const specs = generateFixtures(input.format, input.teamIds, input.rules);
+  const specs = generateFixtures(input.format, input.teamIds, input.rules).filter((s) => !(input.manualLeague && s.stage === 'league'));
   const ids = new Map(specs.map((s) => [s.key, newId()]));
   // Sources refer to other fixtures by key; store them by fixture id.
   const src = (s: string | null) => {
@@ -168,6 +184,77 @@ export async function linkFixtureMatch(db: SQLiteDatabase, fixtureId: string, ma
       fixtureId,
     );
   });
+}
+
+/** Adds a league match between two tournament teams, numbered after the existing ones. */
+export async function addLeagueFixture(
+  db: SQLiteDatabase,
+  tournamentId: string,
+  input: { teamA: string; teamB: string; scheduledAt: number | null; groundId: string | null },
+): Promise<string> {
+  const id = newId();
+  const max = await db.getFirstAsync<{ n: number | null }>(
+    "SELECT MAX(position) AS n FROM fixtures WHERE tournament_id = ? AND stage = 'league'",
+    tournamentId,
+  );
+  const position = (max?.n ?? 0) + 1;
+  await db.runAsync(
+    `INSERT INTO fixtures (id, tournament_id, stage, round, position, label, team_a, team_b, scheduled_at, ground_id)
+     VALUES (?, ?, 'league', 1, ?, ?, ?, ?, ?, ?)`,
+    id,
+    tournamentId,
+    position,
+    `Match ${position}`,
+    input.teamA,
+    input.teamB,
+    input.scheduledAt,
+    input.groundId,
+  );
+  await touchTournament(db, tournamentId);
+  return id;
+}
+
+/** Edits a fixture that hasn't been played. Knockout teams come from results, so only league teams change. */
+export async function updateFixture(
+  db: SQLiteDatabase,
+  fixtureId: string,
+  patch: { teamA?: string; teamB?: string; scheduledAt?: number | null; groundId?: string | null },
+) {
+  const f = await getFixture(db, fixtureId);
+  if (!f) throw new Error('This match no longer exists.');
+  if (f.matchId) throw new Error('This match has already been started, so it can’t be edited.');
+  const teams = f.stage === 'league' && patch.teamA && patch.teamB;
+  await db.runAsync(
+    `UPDATE fixtures SET team_a = ?, team_b = ?, scheduled_at = ?, ground_id = ? WHERE id = ?`,
+    teams ? patch.teamA! : f.teamA,
+    teams ? patch.teamB! : f.teamB,
+    'scheduledAt' in patch ? (patch.scheduledAt ?? null) : f.scheduledAt,
+    'groundId' in patch ? (patch.groundId ?? null) : f.groundId,
+    fixtureId,
+  );
+  await touchTournament(db, f.tournamentId);
+}
+
+/** Deletes an unplayed league match. */
+export async function deleteFixture(db: SQLiteDatabase, fixtureId: string) {
+  const f = await getFixture(db, fixtureId);
+  if (!f) return;
+  if (f.matchId) throw new Error('This match has been started. Delete the match from your match list first.');
+  if (f.stage !== 'league') throw new Error('Knockout matches can’t be deleted.');
+  await db.runAsync('DELETE FROM fixtures WHERE id = ?', fixtureId);
+  await touchTournament(db, f.tournamentId);
+}
+
+/** Manual schedules: mark the league stage finished (fills the knockouts) or reopen it. */
+export async function setLeagueClosed(db: SQLiteDatabase, tournamentId: string, closed: boolean) {
+  const t = await db.getFirstAsync<{ rules: string }>('SELECT rules FROM tournaments WHERE id = ?', tournamentId);
+  if (!t) return;
+  const rules = { ...JSON.parse(t.rules), leagueClosed: closed };
+  await db.runAsync('UPDATE tournaments SET rules = ?, updated_at = ? WHERE id = ?', JSON.stringify(rules), Date.now(), tournamentId);
+}
+
+async function touchTournament(db: SQLiteDatabase, tournamentId: string) {
+  await db.runAsync('UPDATE tournaments SET updated_at = ? WHERE id = ?', Date.now(), tournamentId);
 }
 
 export async function deleteTournament(db: SQLiteDatabase, id: string) {
