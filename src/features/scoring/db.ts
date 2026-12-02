@@ -72,7 +72,7 @@ type MatchJoinRow = MatchRow & {
 type EventRow = { id: string; seq: number; event: string };
 
 export const DATABASE_NAME = 'crickrate.db';
-const SCHEMA_VERSION = 6;
+const SCHEMA_VERSION = 7;
 
 /** Runs on app start (SQLiteProvider onInit). Bump SCHEMA_VERSION and add a step for each change. */
 export async function migrate(db: SQLiteDatabase) {
@@ -200,6 +200,16 @@ export async function migrate(db: SQLiteDatabase) {
       CREATE INDEX IF NOT EXISTS matches_super_over ON matches(super_over_of);
     `);
   }
+  if (version < 7) {
+    // Live link: share code, and what still needs uploading (first ball not yet
+    // synced, plus a counter bumped on every change so a finished upload only
+    // clears the flag if nothing changed meanwhile).
+    await db.execAsync(`
+      ALTER TABLE matches ADD COLUMN live_code TEXT;
+      ALTER TABLE matches ADD COLUMN live_dirty_from INTEGER;
+      ALTER TABLE matches ADD COLUMN live_version INTEGER NOT NULL DEFAULT 0;
+    `);
+  }
   await db.execAsync(`PRAGMA user_version = ${SCHEMA_VERSION}`);
 }
 
@@ -291,6 +301,7 @@ export async function getSuperOvers(db: SQLiteDatabase, matchId: string): Promis
 /** Updates the list result of a tied match once a super over decides it. */
 export async function setResultText(db: SQLiteDatabase, matchId: string, resultText: string) {
   await db.runAsync('UPDATE matches SET result_text = ?, updated_at = ? WHERE id = ?', resultText, Date.now(), matchId);
+  await markLiveDirty(db, matchId, null);
 }
 
 export async function getMatch(
@@ -321,6 +332,7 @@ export async function appendEvent(db: SQLiteDatabase, matchId: string, event: St
       Date.now(),
     );
     await updateMatch(db, matchId, update);
+    await markLiveDirty(db, matchId, seq);
   });
 }
 
@@ -328,6 +340,7 @@ export async function deleteLastEvent(db: SQLiteDatabase, matchId: string, seq: 
   await db.withTransactionAsync(async () => {
     await db.runAsync('DELETE FROM match_events WHERE match_id = ? AND seq = ?', matchId, seq);
     await updateMatch(db, matchId, update);
+    await markLiveDirty(db, matchId, seq);
   });
 }
 
@@ -347,6 +360,60 @@ export async function savePlayers(db: SQLiteDatabase, matchId: string, players: 
     'UPDATE matches SET players = ?, updated_at = ? WHERE id = ?',
     JSON.stringify(players),
     Date.now(),
+    matchId,
+  );
+  await markLiveDirty(db, matchId, null);
+}
+
+// --- Live link sync state ----------------------------------------------------
+
+/**
+ * Notes that the shared copy needs an upload from ball `fromSeq` (null = only
+ * players/result changed, i.e. from after the last ball). Harmless for
+ * matches that aren't shared.
+ */
+async function markLiveDirty(db: SQLiteDatabase, matchId: string, fromSeq: number | null) {
+  await db.runAsync(
+    `UPDATE matches SET
+       live_dirty_from = MIN(COALESCE(live_dirty_from, 1000000000),
+                             COALESCE(?, (SELECT COALESCE(MAX(seq), 0) + 1 FROM match_events WHERE match_id = ?))),
+       live_version = live_version + 1
+     WHERE id = ?`,
+    fromSeq,
+    matchId,
+    matchId,
+  );
+}
+
+export type LiveSyncState = { code: string | null; dirtyFrom: number | null; version: number };
+
+export async function getLiveSyncState(db: SQLiteDatabase, matchId: string): Promise<LiveSyncState> {
+  const row = await db.getFirstAsync<{ live_code: string | null; live_dirty_from: number | null; live_version: number }>(
+    'SELECT live_code, live_dirty_from, live_version FROM matches WHERE id = ?',
+    matchId,
+  );
+  return { code: row?.live_code ?? null, dirtyFrom: row?.live_dirty_from ?? null, version: row?.live_version ?? 0 };
+}
+
+export async function setLiveCode(db: SQLiteDatabase, matchId: string, code: string | null, dirtyFrom: number | null) {
+  await db.runAsync(
+    'UPDATE matches SET live_code = ?, live_dirty_from = ?, live_version = live_version + 1 WHERE id = ?',
+    code,
+    dirtyFrom,
+    matchId,
+  );
+}
+
+/** After an upload: clear the flag only if nothing changed since it started. */
+export async function markLiveSynced(db: SQLiteDatabase, matchId: string, version: number) {
+  await db.runAsync('UPDATE matches SET live_dirty_from = NULL WHERE id = ? AND live_version = ?', matchId, version);
+}
+
+/** The server is missing balls: upload again from `fromSeq`. */
+export async function setLiveDirtyFrom(db: SQLiteDatabase, matchId: string, fromSeq: number) {
+  await db.runAsync(
+    'UPDATE matches SET live_dirty_from = MIN(COALESCE(live_dirty_from, 1000000000), ?), live_version = live_version + 1 WHERE id = ?',
+    fromSeq,
     matchId,
   );
 }
