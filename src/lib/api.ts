@@ -15,6 +15,8 @@ export class ApiError extends Error {
   constructor(
     message: string,
     readonly status?: number,
+    /** The JSON error body, for endpoints that send details (e.g. needFrom). */
+    readonly data?: Record<string, unknown> | null,
   ) {
     super(message);
     this.name = 'ApiError';
@@ -22,7 +24,7 @@ export class ApiError extends Error {
 }
 
 type RequestOptions = {
-  method?: 'GET' | 'POST' | 'PATCH' | 'DELETE';
+  method?: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
   body?: unknown;
   /** Send the signed-in user's Firebase ID token. Throws 401 if nobody is signed in. */
   auth?: boolean;
@@ -58,7 +60,7 @@ export async function apiRequest<T>(path: string, { method = 'GET', body, auth, 
   }
 
   const json = (await res.json().catch(() => null)) as (T & { error?: string }) | null;
-  if (!res.ok) throw new ApiError(json?.error ?? `Server returned ${res.status}`, res.status);
+  if (!res.ok) throw new ApiError(json?.error ?? `Server returned ${res.status}`, res.status, json as Record<string, unknown> | null);
   if (json === null) throw new ApiError('Unexpected response from server', res.status);
   return json as T;
 }

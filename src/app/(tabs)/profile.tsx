@@ -2,7 +2,7 @@ import Constants from 'expo-constants';
 import { Image } from 'expo-image';
 import { router } from 'expo-router';
 import { useState } from 'react';
-import { ActivityIndicator, Alert, ScrollView, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, Alert, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 
 import { BrandHeader } from '@/components/brand-header';
 import { AppText, Button, Card, Icon } from '@/components/ui';
@@ -101,6 +101,36 @@ function SignedIn() {
           </View>
         ) : null}
       </Card>
+
+      <Pressable onPress={() => router.push('/bookings')}>
+        {({ pressed }) => (
+          <Card style={[styles.row, pressed && { backgroundColor: c.surface2 }]}>
+            <Icon android="event" ios="calendar" color="primary" />
+            <View style={styles.flex}>
+              <AppText variant="label">My bookings</AppText>
+              <AppText variant="caption" color="muted">
+                Turf and ground bookings, and their status
+              </AppText>
+            </View>
+            <Icon android="chevron_right" ios="chevron.right" size={18} color="muted" />
+          </Card>
+        )}
+      </Pressable>
+
+      <Pressable onPress={() => router.push('/complaints')}>
+        {({ pressed }) => (
+          <Card style={[styles.row, pressed && { backgroundColor: c.surface2 }]}>
+            <Icon android="support_agent" ios="questionmark.bubble" color="primary" />
+            <View style={styles.flex}>
+              <AppText variant="label">Help & complaints</AppText>
+              <AppText variant="caption" color="muted">
+                Problem with a booking, venue or the app
+              </AppText>
+            </View>
+            <Icon android="chevron_right" ios="chevron.right" size={18} color="muted" />
+          </Card>
+        )}
+      </Pressable>
 
       <Card style={styles.row}>
         <Icon android="bar_chart" ios="chart.bar" color="primary" />

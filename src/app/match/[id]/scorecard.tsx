@@ -1,9 +1,11 @@
 import { economy, formatOvers, strikeRate, type BatterCard, type Innings } from '@crickrate/scoring-engine';
-import { router, useLocalSearchParams } from 'expo-router';
+import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 
 import { AppText, Card, Chip, EmptyState } from '@/components/ui';
+import { LiveShareButton } from '@/features/live/share-button';
+import { useLiveShare } from '@/features/live/use-live-share';
 import { useMatch, type MatchController } from '@/features/scoring/use-match';
 import { WagonWheelCard } from '@/features/scoring/ui/wagon-wheel-card';
 import { space, useColors } from '@/theme';
@@ -13,6 +15,7 @@ export default function ScorecardScreen() {
   const c = useColors();
   const ctl = useMatch(id);
   const [tab, setTab] = useState<number | null>(null);
+  const live = useLiveShare(ctl.match, `${ctl.events.length}:${ctl.events.at(-1)?.id ?? ''}`);
 
   if (ctl.loadError) return <EmptyState android="error" ios="exclamationmark.triangle" title="Can't open match" message={ctl.loadError} />;
   const state = ctl.state;
@@ -26,6 +29,7 @@ export default function ScorecardScreen() {
 
   return (
     <ScrollView style={{ backgroundColor: c.background }} contentContainerStyle={styles.content}>
+      {ctl.match && !ctl.match.superOverOf ? <Stack.Screen options={{ headerRight: () => <LiveShareButton live={live} /> }} /> : null}
       {ctl.match?.ground ? (
         <Pressable onPress={() => router.push({ pathname: '/grounds/[id]', params: { id: ctl.match!.ground!.id } })} hitSlop={6}>
           <AppText variant="caption" color="primary">

@@ -14,6 +14,8 @@ import { Sheet } from '@/features/scoring/ui/sheet';
 import { ShotSheet } from '@/features/scoring/ui/shot-sheet';
 import { shotPrompt, type Shot, type ShotBallEvent } from '@/features/scoring/shots';
 import { needsSuperOver, superOverWinner } from '@/features/scoring/super-over';
+import { LiveShareButton } from '@/features/live/share-button';
+import { useLiveShare } from '@/features/live/use-live-share';
 import { useMatch } from '@/features/scoring/use-match';
 import { useSuperOvers, type SuperOver } from '@/features/scoring/use-super-overs';
 import { radius, space, useColors } from '@/theme';
@@ -28,6 +30,8 @@ export default function ScoringScreen() {
   const superOvers = useSuperOvers(id);
   const [startingSuperOver, setStartingSuperOver] = useState(false);
   const { state, match } = ctl;
+  // Keeps the live link (if shared) up to date after every ball, undo or new player.
+  const live = useLiveShare(match, `${ctl.events.length}:${ctl.events.at(-1)?.id ?? ''}:${match?.players.length ?? 0}`);
 
   const [extra, setExtra] = useState<Extra | null>(null);
   const [wicketBall, setWicketBall] = useState<Pick<BallEvent, 'extra' | 'runs' | 'runsType'> | null>(null);
@@ -113,14 +117,18 @@ export default function ScoringScreen() {
       <Stack.Screen
         options={{
           title,
-          headerRight: () =>
-            state.innings.length > 0 ? (
-              <Pressable onPress={() => router.push({ pathname: '/match/[id]/scorecard', params: { id } })} hitSlop={10}>
-                <AppText variant="label" style={styles.headerLink}>
-                  Scorecard
-                </AppText>
-              </Pressable>
-            ) : null,
+          headerRight: () => (
+            <View style={styles.headerActions}>
+              {match.superOverOf ? null : <LiveShareButton live={live} />}
+              {state.innings.length > 0 ? (
+                <Pressable onPress={() => router.push({ pathname: '/match/[id]/scorecard', params: { id } })} hitSlop={10}>
+                  <AppText variant="label" style={styles.headerLink}>
+                    Scorecard
+                  </AppText>
+                </Pressable>
+              ) : null}
+            </View>
+          ),
         }}
       />
 
@@ -431,6 +439,7 @@ const styles = StyleSheet.create({
   scroll: { paddingBottom: space.xl },
   body: { padding: space.lg, gap: space.lg },
   headerLink: { color: '#fb923c' },
+  headerActions: { flexDirection: 'row', alignItems: 'center', gap: space.lg },
   keypad: { paddingHorizontal: space.lg, paddingTop: space.md, borderTopWidth: StyleSheet.hairlineWidth },
   toast: {
     position: 'absolute',

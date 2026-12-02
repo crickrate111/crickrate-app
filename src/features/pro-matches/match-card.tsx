@@ -1,5 +1,6 @@
 import { Image } from 'expo-image';
-import { StyleSheet, View } from 'react-native';
+import { router } from 'expo-router';
+import { Pressable, StyleSheet, View } from 'react-native';
 
 import { AppText, Card, LivePill } from '@/components/ui';
 import { radius, space, useColors } from '@/theme';
@@ -11,22 +12,28 @@ export function MatchCard({ match, width }: { match: ProMatch; width?: number })
   const statusColor = match.state === 'live' ? 'live' : match.state === 'result' ? 'primary' : 'muted';
 
   return (
-    <Card style={[styles.card, width ? { width } : null, match.state === 'live' && { borderColor: c.borderPrimary }]}>
-      <View style={styles.top}>
-        <AppText variant="eyebrow" color="primary" numberOfLines={1} style={styles.series}>
-          {[match.format, match.series].filter(Boolean).join(' · ')}
+    <Pressable
+      onPress={() => router.push({ pathname: '/pro/[id]', params: { id: match.id } })}
+      style={({ pressed }) => [width ? { width } : null, { opacity: pressed ? 0.85 : 1 }]}
+      accessibilityRole="button"
+      accessibilityLabel={`${match.home.name} vs ${match.away.name}`}>
+      <Card style={[styles.card, width ? { width } : null, match.state === 'live' && { borderColor: c.borderPrimary }]}>
+        <View style={styles.top}>
+          <AppText variant="eyebrow" color="primary" numberOfLines={1} style={styles.series}>
+            {[match.format, match.series].filter(Boolean).join(' · ')}
+          </AppText>
+          {match.state === 'live' ? <LivePill /> : null}
+        </View>
+
+        <TeamRow team={match.home} />
+        <TeamRow team={match.away} />
+
+        <View style={[styles.divider, { backgroundColor: c.border }]} />
+        <AppText variant="caption" color={statusColor} numberOfLines={2}>
+          {match.state === 'upcoming' && match.startsAt ? formatStart(match.startsAt) : match.status}
         </AppText>
-        {match.state === 'live' ? <LivePill /> : null}
-      </View>
-
-      <TeamRow team={match.home} />
-      <TeamRow team={match.away} />
-
-      <View style={[styles.divider, { backgroundColor: c.border }]} />
-      <AppText variant="caption" color={statusColor} numberOfLines={2}>
-        {match.state === 'upcoming' && match.startsAt ? formatStart(match.startsAt) : match.status}
-      </AppText>
-    </Card>
+      </Card>
+    </Pressable>
   );
 }
 

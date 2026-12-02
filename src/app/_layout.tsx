@@ -74,6 +74,15 @@ export default function RootLayout() {
             <Stack.Screen name="tournaments/index" options={{ title: 'Tournaments' }} />
             <Stack.Screen name="tournaments/new" options={{ title: 'New tournament' }} />
             <Stack.Screen name="tournaments/[id]" options={{ title: 'Tournament' }} />
+            <Stack.Screen name="pro/[id]" options={{ title: 'Match' }} />
+            <Stack.Screen name="venues/index" options={{ title: 'Book a ground' }} />
+            <Stack.Screen name="venues/[id]" options={{ title: 'Venue' }} />
+            <Stack.Screen name="bookings/index" options={{ title: 'My bookings' }} />
+            <Stack.Screen name="bookings/[id]" options={{ title: 'Booking' }} />
+            <Stack.Screen name="complaints/index" options={{ title: 'Help & complaints' }} />
+            <Stack.Screen name="complaints/new" options={{ title: 'Raise a complaint' }} />
+            <Stack.Screen name="complaints/[id]" options={{ title: 'Complaint' }} />
+            <Stack.Screen name="live/[code]" options={{ title: 'Live score' }} />
           </Stack>
         </ThemeProvider>
       </AuthProvider>

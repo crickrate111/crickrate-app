@@ -8,7 +8,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Section, Stepper, Toggle } from '@/components/form';
 import { AppText, Button, Card, Chip } from '@/components/ui';
 import { GroundField } from '@/features/grounds/ground-picker';
-import { createMatch, listGrounds, type Ground, type Player } from '@/features/scoring/db';
+import { createGround, createMatch, listGrounds, type Ground, type Player } from '@/features/scoring/db';
 import { createTeam, findTeamByName, getTeam, listTeams, touchTeam, type Team } from '@/features/teams/db';
 import { TeamInput } from '@/features/teams/team-input';
 import { getFixture, getTournament, linkFixtureMatch } from '@/features/tournaments/db';
@@ -21,10 +21,20 @@ export default function NewMatchScreen() {
   const db = useSQLiteContext();
   const insets = useSafeAreaInsets();
   // Set when scoring a tournament fixture: teams, overs and ground come from the tournament.
-  const params = useLocalSearchParams<{ fixtureId?: string; teamA?: string; teamB?: string }>();
+  // Set when starting from a confirmed ground booking: the venue becomes the ground.
+  const params = useLocalSearchParams<{
+    fixtureId?: string;
+    teamA?: string;
+    teamB?: string;
+    groundName?: string;
+    groundCity?: string;
+    groundLat?: string;
+    groundLng?: string;
+    bookingTeam?: string;
+  }>();
   const [fixture, setFixture] = useState<{ id: string; label: string; tournament: string } | null>(null);
 
-  const [teamA, setTeamA] = useState('');
+  const [teamA, setTeamA] = useState(() => params.bookingTeam ?? '');
   const [teamB, setTeamB] = useState('');
   const [savedA, setSavedA] = useState<Team | null>(null);
   const [savedB, setSavedB] = useState<Team | null>(null);
@@ -75,6 +85,21 @@ export default function NewMatchScreen() {
       })
       .catch((e) => setError(e instanceof Error ? e.message : String(e)));
   }, [db, fixtureId, fixtureA, fixtureB]);
+
+  const { groundName, groundCity, groundLat, groundLng } = params;
+  useEffect(() => {
+    if (!groundName) return;
+    (async () => {
+      // Reuse a saved ground with the same name, so stats stay together.
+      const existing = (await listGrounds(db)).find((g) => g.name.toLowerCase() === groundName.trim().toLowerCase());
+      if (existing) return existing;
+      const lat = groundLat ? Number(groundLat) : null;
+      const lng = groundLng ? Number(groundLng) : null;
+      return createGround(db, { name: groundName, city: groundCity || null, lat, lng });
+    })()
+      .then(setGround)
+      .catch(() => {});
+  }, [db, groundName, groundCity, groundLat, groundLng]);
 
   const names = [teamA.trim() || 'Team A', teamB.trim() || 'Team B'];
 

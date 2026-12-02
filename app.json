@@ -21,6 +21,17 @@
         "monochromeImage": "./assets/images/android-icon-monochrome.png"
       },
       "predictiveBackGestureEnabled": false,
+      "intentFilters": [
+        {
+          "action": "VIEW",
+          "autoVerify": true,
+          "data": [
+            { "scheme": "https", "host": "www.crickrate.com", "pathPrefix": "/live" },
+            { "scheme": "https", "host": "crickrate.com", "pathPrefix": "/live" }
+          ],
+          "category": ["BROWSABLE", "DEFAULT"]
+        }
+      ],
       "blockedPermissions": [
         "android.permission.WRITE_CONTACTS"
       ]
