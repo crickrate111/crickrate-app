@@ -1,8 +1,8 @@
 import { router } from 'expo-router';
-import { ActivityIndicator, FlatList, RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, FlatList, Pressable, RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
 
 import { BrandHeader } from '@/components/brand-header';
-import { AppText, Button, Card, EmptyState, SectionHeader } from '@/components/ui';
+import { AppText, Button, Card, EmptyState, Icon, SectionHeader } from '@/components/ui';
 import { MatchCard } from '@/features/pro-matches/match-card';
 import { useProMatches } from '@/features/pro-matches/use-pro-matches';
 import { usePullRefresh } from '@/lib/use-pull-refresh';
@@ -37,6 +37,21 @@ export default function HomeScreen() {
             <Button title="Start scoring" variant="onPrimary" onPress={() => router.navigate('/score')} />
           </View>
         </View>
+
+        <Pressable
+          onPress={() => router.push('/venues')}
+          style={({ pressed }) => [styles.bookCard, { backgroundColor: pressed ? c.surface2 : c.surface, borderColor: c.border }]}>
+          <View style={[styles.bookIcon, { backgroundColor: c.primarySoft }]}>
+            <Icon android="stadium" ios="sportscourt" color="primary" />
+          </View>
+          <View style={styles.flex}>
+            <AppText variant="heading">Book a turf or ground</AppText>
+            <AppText variant="caption" color="muted">
+              See free slots near you and book in seconds
+            </AppText>
+          </View>
+          <Icon android="chevron_right" ios="chevron.right" size={18} color="muted" />
+        </Pressable>
 
         <View style={styles.section}>
           <SectionHeader title="Live now" action="All matches" onAction={() => router.navigate('/matches')} />
@@ -94,6 +109,15 @@ const styles = StyleSheet.create({
   heroBody: { color: '#fff7ed' },
   heroAction: { marginTop: space.sm, alignSelf: 'flex-start' },
   section: {},
+  bookCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space.md,
+    padding: space.lg,
+    borderRadius: radius.lg,
+    borderWidth: StyleSheet.hairlineWidth,
+  },
+  bookIcon: { width: 44, height: 44, borderRadius: radius.md, alignItems: 'center', justifyContent: 'center' },
   loader: { paddingVertical: space.xl },
   // Let the carousel bleed to the screen edges while cards stay aligned with the content.
   carouselOuter: { marginHorizontal: -space.lg },

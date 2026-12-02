@@ -40,3 +40,16 @@ export function distanceKm(a: Coords, b: Coords): number {
 export function formatDistance(km: number): string {
   return km < 1 ? `${Math.round(km * 1000)} m away` : `${km.toFixed(km < 10 ? 1 : 0)} km away`;
 }
+
+/** Place names for a point, most specific first (city, district…), plus the state. Null if unavailable. */
+export async function reverseGeocode(coords: Coords): Promise<{ names: string[]; region: string | null } | null> {
+  if (!locationAvailable) return null;
+  try {
+    const [place] = await location().reverseGeocodeAsync({ latitude: coords.lat, longitude: coords.lng });
+    if (!place) return null;
+    const names = [place.city, place.district, place.subregion].filter((n): n is string => !!n);
+    return { names: [...new Set(names)], region: place.region ?? null };
+  } catch {
+    return null;
+  }
+}
