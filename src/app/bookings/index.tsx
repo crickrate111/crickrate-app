@@ -87,6 +87,11 @@ function BookingRow({ booking: b }: { booking: Booking }) {
           {prettyDate(b.date)} · {time12(b.start)} – {time12(b.end)}
         </AppText>
         <StatusPill status={b.status} />
+        {b.canReview && !b.review ? (
+          <AppText variant="caption" color="primary">
+            ★ Rate your game
+          </AppText>
+        ) : null}
       </View>
       <AppText variant="heading">{rupees(b.pricePaise)}</AppText>
     </Pressable>

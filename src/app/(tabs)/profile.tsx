@@ -117,6 +117,21 @@ function SignedIn() {
         )}
       </Pressable>
 
+      <Pressable onPress={() => router.push('/complaints')}>
+        {({ pressed }) => (
+          <Card style={[styles.row, pressed && { backgroundColor: c.surface2 }]}>
+            <Icon android="support_agent" ios="questionmark.bubble" color="primary" />
+            <View style={styles.flex}>
+              <AppText variant="label">Help & complaints</AppText>
+              <AppText variant="caption" color="muted">
+                Problem with a booking, venue or the app
+              </AppText>
+            </View>
+            <Icon android="chevron_right" ios="chevron.right" size={18} color="muted" />
+          </Card>
+        )}
+      </Pressable>
+
       <Card style={styles.row}>
         <Icon android="bar_chart" ios="chart.bar" color="primary" />
         <View style={styles.flex}>

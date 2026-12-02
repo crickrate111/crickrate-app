@@ -79,6 +79,9 @@ export default function RootLayout() {
             <Stack.Screen name="venues/[id]" options={{ title: 'Venue' }} />
             <Stack.Screen name="bookings/index" options={{ title: 'My bookings' }} />
             <Stack.Screen name="bookings/[id]" options={{ title: 'Booking' }} />
+            <Stack.Screen name="complaints/index" options={{ title: 'Help & complaints' }} />
+            <Stack.Screen name="complaints/new" options={{ title: 'Raise a complaint' }} />
+            <Stack.Screen name="complaints/[id]" options={{ title: 'Complaint' }} />
           </Stack>
         </ThemeProvider>
       </AuthProvider>

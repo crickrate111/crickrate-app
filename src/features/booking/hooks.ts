@@ -1,4 +1,4 @@
-import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
 import { useAuth } from '@/features/auth/auth-provider';
 
@@ -69,7 +69,7 @@ export function useBooking(id: string) {
   return useQuery({
     queryKey: bookingKeys.one(uid, id),
     queryFn: ({ signal }) => bookingApi.booking(id, signal),
-    enabled: !!uid,
+    enabled: !!uid && !!id,
     refetchInterval: (query) => (query.state.data?.status === 'requested' ? 30_000 : false),
   });
 }
@@ -94,6 +94,31 @@ export function useCancelBooking() {
       qc.invalidateQueries({ queryKey: ['booking', 'mine'] });
       qc.invalidateQueries({ queryKey: ['booking', 'one'] });
       if (booking.ground) qc.invalidateQueries({ queryKey: bookingKeys.slots(booking.ground.id, booking.date) });
+    },
+  });
+}
+
+export function useVenueReviews(venueId: string) {
+  return useInfiniteQuery({
+    queryKey: ['booking', 'reviews', venueId],
+    queryFn: ({ pageParam, signal }) => bookingApi.venueReviews(venueId, pageParam, signal),
+    initialPageParam: 1,
+    getNextPageParam: (last) => (last.hasMore ? last.page + 1 : undefined),
+    staleTime: 5 * 60_000,
+  });
+}
+
+export function useSubmitReview() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, rating, text }: { id: string; rating: number; text: string }) => bookingApi.review(id, rating, text),
+    onSuccess: (booking) => {
+      qc.invalidateQueries({ queryKey: ['booking', 'mine'] });
+      qc.invalidateQueries({ queryKey: ['booking', 'one'] });
+      if (booking.venue) {
+        qc.invalidateQueries({ queryKey: ['booking', 'reviews', booking.venue.id] });
+        qc.invalidateQueries({ queryKey: bookingKeys.venue(booking.venue.id) });
+      }
     },
   });
 }

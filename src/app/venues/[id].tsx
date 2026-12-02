@@ -9,7 +9,8 @@ import type { PublicGround, Slot, VenueDetail } from '@/features/booking/api';
 import { describeRefundTiers, prettyDate, rupees, time12, todayIST } from '@/features/booking/format';
 import { useRequestBooking, useSlots, useVenue } from '@/features/booking/hooks';
 import { nextSelection, selectionSummary } from '@/features/booking/selection';
-import { DateStrip, Rating, SlotGrid } from '@/features/booking/ui';
+import { ReviewsSection } from '@/features/booking/reviews-ui';
+import { DateStrip, PhotoStrip, Rating, SlotGrid } from '@/features/booking/ui';
 import { Sheet } from '@/features/scoring/ui/sheet';
 import { ApiError } from '@/lib/api';
 import { toE164 } from '@/lib/phone';
@@ -69,6 +70,8 @@ export default function VenueScreen() {
       <ScrollView
         contentContainerStyle={[styles.content, { paddingBottom: summary ? 120 + insets.bottom : space.xxl }]}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} colors={[c.primary]} tintColor={c.primary} />}>
+        <PhotoStrip photos={[...(ground?.photos ?? []), ...v.photos]} />
+
         <View style={styles.padded}>
           <AppText variant="display">{v.name}</AppText>
           <AppText color="muted">{[v.address.line1, v.address.line2, v.city].filter(Boolean).join(', ')}</AppText>
@@ -163,6 +166,10 @@ export default function VenueScreen() {
               </AppText>
             ) : null}
           </Card>
+        </View>
+
+        <View style={styles.padded}>
+          <ReviewsSection venueId={v.id} avg={v.rating.avg} count={v.rating.count} />
         </View>
       </ScrollView>
 

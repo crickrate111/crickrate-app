@@ -1,3 +1,4 @@
+import { Image } from 'expo-image';
 import { router } from 'expo-router';
 import { useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, FlatList, Pressable, ScrollView, StyleSheet, View } from 'react-native';
@@ -20,7 +21,11 @@ export function VenueCardView({ venue }: { venue: VenueCard }) {
       onPress={() => router.push(`/venues/${venue.id}`)}
       style={({ pressed }) => [styles.card, { backgroundColor: pressed ? c.surface2 : c.surface, borderColor: c.border }]}>
       <View style={[styles.cardIcon, { backgroundColor: c.primarySoft }]}>
-        <Icon android="stadium" ios="sportscourt" color="primary" />
+        {venue.photo ? (
+          <Image source={venue.photo} style={styles.cardPhoto} contentFit="cover" transition={150} recyclingKey={venue.photo} />
+        ) : (
+          <Icon android="stadium" ios="sportscourt" color="primary" />
+        )}
       </View>
       <View style={styles.flex}>
         <AppText variant="heading" numberOfLines={1}>
@@ -236,7 +241,8 @@ const styles = StyleSheet.create({
     borderRadius: radius.lg,
     borderWidth: StyleSheet.hairlineWidth,
   },
-  cardIcon: { width: 48, height: 48, borderRadius: radius.md, alignItems: 'center', justifyContent: 'center' },
+  cardIcon: { width: 56, height: 56, borderRadius: radius.md, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
+  cardPhoto: { width: 56, height: 56 },
   cardMeta: { flexDirection: 'row', gap: space.md, marginTop: 2 },
   price: { alignItems: 'flex-end' },
   pill: { alignSelf: 'flex-start', borderWidth: 1, borderRadius: radius.pill, paddingHorizontal: space.sm, paddingVertical: 2 },
@@ -267,4 +273,32 @@ const styles = StyleSheet.create({
     paddingVertical: space.md,
     borderBottomWidth: StyleSheet.hairlineWidth,
   },
+});
+
+// ---------- Photos ----------
+
+/** Horizontal photo strip (venue + ground photos). Renders nothing without photos. */
+export function PhotoStrip({ photos }: { photos: string[] }) {
+  const c = useColors();
+  if (photos.length === 0) return null;
+  return (
+    <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={photoStyles.strip}>
+      {photos.map((uri) => (
+        <Image
+          key={uri}
+          source={uri}
+          style={[photoStyles.photo, { backgroundColor: c.surface2 }, photos.length === 1 && photoStyles.single]}
+          contentFit="cover"
+          transition={200}
+          recyclingKey={uri}
+        />
+      ))}
+    </ScrollView>
+  );
+}
+
+const photoStyles = StyleSheet.create({
+  strip: { gap: space.sm, paddingHorizontal: space.lg },
+  photo: { width: 280, height: 180, borderRadius: radius.lg },
+  single: { width: 340 },
 });

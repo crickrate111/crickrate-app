@@ -6,6 +6,7 @@ import { AppText, Button, Card, EmptyState } from '@/components/ui';
 import type { Booking } from '@/features/booking/api';
 import { describeRefundTiers, prettyDate, rupees, time12, toInstant } from '@/features/booking/format';
 import { useBooking, useCancelBooking } from '@/features/booking/hooks';
+import { RateCard } from '@/features/booking/reviews-ui';
 import { StatusPill } from '@/features/booking/ui';
 import { formatPhone } from '@/lib/phone';
 import { usePullRefresh } from '@/lib/use-pull-refresh';
@@ -62,6 +63,8 @@ export default function BookingScreen() {
       contentContainerStyle={styles.content}
       refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} colors={[c.primary]} tintColor={c.primary} />}>
       <StatusBanner booking={b} justBooked={justBooked} />
+
+      <RateCard booking={b} />
 
       <Card style={styles.card}>
         <AppText variant="title">{v?.name}</AppText>
@@ -153,6 +156,12 @@ export default function BookingScreen() {
           </AppText>
         ) : null}
       </Card>
+
+      <Button
+        title="Report a problem"
+        variant="secondary"
+        onPress={() => router.push({ pathname: '/complaints/new', params: { bookingId: b.id } })}
+      />
     </ScrollView>
   );
 }

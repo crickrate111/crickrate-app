@@ -110,7 +110,23 @@ export type Booking = {
   createdAt: string;
   canCancel: boolean;
   cancellation: { refundPercent: number; policy: RefundTier[] };
+  review: Review | null;
+  canReview: boolean;
+  reviewEditableUntil: string | null;
 };
+
+export type Review = {
+  id: string;
+  author: string;
+  rating: number;
+  text: string | null;
+  ground: string | null;
+  createdAt: string;
+  edited: boolean;
+  ownerReply: { text: string; at: string } | null;
+};
+
+export type ReviewPage = { reviews: Review[]; hasMore: boolean; page: number; breakdown?: Record<string, number> };
 
 export type BookingRequest = {
   groundId: string;
@@ -163,6 +179,14 @@ export const bookingApi = {
 
   booking: (id: string, signal?: AbortSignal) =>
     apiRequest<{ booking: Booking }>(`/api/v1/bookings/${id}`, { auth: true, signal }).then((r) => r.booking),
+
+  review: (id: string, rating: number, text: string) =>
+    apiRequest<{ booking: Booking }>(`/api/v1/bookings/${id}/review`, { method: 'POST', body: { rating, text }, auth: true }).then(
+      (r) => r.booking,
+    ),
+
+  venueReviews: (venueId: string, page: number, signal?: AbortSignal) =>
+    apiGet<ReviewPage>(`/api/v1/venues/${venueId}/reviews?page=${page}`, signal),
 
   cancel: (id: string, reason: string) =>
     apiRequest<{ booking: Booking }>(`/api/v1/bookings/${id}/cancel`, { method: 'POST', body: { reason }, auth: true }).then(
